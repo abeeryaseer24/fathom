@@ -127,8 +127,8 @@ export class World {
       vertexShader: 'varying vec2 u; void main() { u = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
       fragmentShader: `uniform sampler2D map; uniform float alpha; varying vec2 u;
         void main() { vec2 size = vec2(320.0, 240.0), p = vec2(u.x, 1.0 - u.y) * size, w = fwidth(p);
-          vec2 s = floor(p) + 0.5 + clamp((fract(p) - 0.5) / max(w, 1e-5) + sign(fract(p) - 0.5) * (0.5 - 0.5 / max(w, 1e-5)), -0.5, 0.5) * step(w, vec2(1.0));
-          s = mix(s, p, step(1.0, w));
+          vec2 e = clamp(w, 1e-5, 1.0), q = fract(p); // blend only across the last screen pixel of each edge
+          vec2 s = floor(p) + clamp(q / e, 0.0, 0.5) + clamp((q - 1.0) / e + 0.5, 0.0, 0.5);
           vec3 c = texture2D(map, s / size).rgb;
           float near = smoothstep(0.12, 0.03, max(w.x, w.y));      // close up, each pixel shows its three lamps
           vec2 f = fract(p); float gap = smoothstep(0.0, 0.04 + w.x, min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y)));

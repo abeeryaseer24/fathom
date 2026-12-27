@@ -106,6 +106,7 @@ function advance(dt) {
   if (!app.running) { if (app.phase < 1) app.phase = Math.min(1, app.phase + dt * Math.max(0.55, Math.min(1.2, app.manual ?? autoRate()))); if (deep && !M.gatesOn) app.seek(M.x.cycle_count()); measure(0, dt); return; }
   if (M.exited !== null) { app.running = false; buttons(); return; }
   if (deep && r < 400) {
+    if (!M.gatesOn) app.acc = Math.max(app.acc, 1); // start with one real clock, so the wires have values
     app.acc += dt * r;
     if (app.acc >= 1) { const n = Math.min(12, Math.floor(app.acc)); app.acc -= n; M.x.use_gates(1); if (n > 1) M.x.run(n - 1); if (!(M.refresh() && M.hit && n > 1)) M.x.run(1); M.refresh(); W.readNets(); follow(r < 30); measure(n, dt); stopOnHit(); } else measure(0, dt);
     app.phase = r > 20 || calm.matches ? 1 : Math.min(1, app.acc / 0.8);

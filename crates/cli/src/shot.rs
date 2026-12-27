@@ -39,3 +39,14 @@ pub fn shot(file: &str, out: &str, shots: &str, script: &str) {
     println!("{}", v.iter().take(14).map(|x| format!("{} {:.1}%", x.0, x.1 as f64 * 100.0 / m.world.retired as f64)).collect::<Vec<_>>().join(", "));
     png(out, 320, 240 * shots.len() as u32, &buf);
 }
+/// The program as a memory file, and the picture on the screen in each of the first frames, for checking the board design.
+pub fn frames(file: &str, hex: &str, out: &str, n: u64) {
+    let c = sea::compile(&std::fs::read_to_string(file).unwrap()).unwrap_or_else(|e| { println!("{}", e[0].msg); std::process::exit(1) });
+    let mut image = c.program.image.clone();
+    image.resize(RAM_WORDS * 4, 0);
+    std::fs::write(hex, image.chunks(4).map(|w| format!("{:08x}\n", u32::from_le_bytes(w.try_into().unwrap()))).collect::<String>()).unwrap();
+    let mut m = Machine::new(&c.program.image);
+    let (mut v, mut buf) = (vec![], vec![0u8; 320 * 240 * 4]);
+    for _ in 0..=n { m.world.render(&mut buf); v.extend(buf.chunks(4).flat_map(|p| [p[0], p[1], p[2]])); m.run(FRAME_CYCLES); }
+    std::fs::write(out, v).unwrap();
+}

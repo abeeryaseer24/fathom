@@ -1,0 +1,4 @@
+# Fit check for an ECP5-85F: does the whole computer fit, and how fast could it run?
+read_verilog rtl/fetch.v rtl/if_id.v rtl/decoder.v rtl/regfile.v rtl/hazard.v rtl/id_ex.v rtl/forward.v rtl/alu.v rtl/branch.v rtl/store_align.v rtl/csr.v rtl/ex_mem.v rtl/load_align.v rtl/mem_wb.v rtl/io.v rtl/plumb.v rtl/ps2.v rtl/video.v rtl/soc.v
+chparam -set PROGRAM "build/soc/program.hex" soc
+synth_ecp5 -top soc -json build/soc/soc.json
