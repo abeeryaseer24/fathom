@@ -9,19 +9,28 @@ import { smooth, css, mix } from './theme.js';
 import { Panel, el } from './ui.js';
 import { explain, cellFacts, gateSentence, num } from './explain.js';
 import { drawWaves } from './waves.js';
+import { Tour } from './tour.js';
 
 const $ = s => document.querySelector(s), LEVELS = ['Game', 'Program', 'Instructions', 'Processor', 'Gates', 'Transistors'];
+const REAL = [
+  'your screen works the same way, with about 2 million dots instead of 76,800.',
+  'the browser, your games and Windows are programs like this one, with millions of lines.',
+  'an Intel or AMD processor also follows small steps like these, in a language called x86. Most phones use ARM.',
+  'the processor does these same five jobs, but on several cores, with many steps at once, billions of ticks a second.',
+  'the same kinds of gates do the work. There are just far more of them.',
+  'billions of switches like these sit on a chip the size of a fingernail.'];
 const FRAME_CYCLES = 210000, PROGRAMS = [['trench', 'Trench, a game'], ['solid', 'Solid, a drawing demo'], ['yours', 'Yours, to change']];
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 let M, W;
 
 const app = window.fathom = {
+  REAL,
   running: true, manual: null, breaks: new Set(), aim: null, acc: 0, phase: 1, furthest: 0, measured: 0, files: {}, starter: '', draft: null, tick: 0,
   go(d) { W.go(d); W.settled = null; },
   pause() { app.running = false; app.aim = null; buttons(); },
   resume() { if (M.exited !== null) app.restart(); app.running = true; app.resumed = true; buttons(); },
   restart() { boot(M.program, M.source.join('\n'), M.name, M.kind); },
-  layout() { const s = $('#side'), phone = innerWidth <= 760; document.body.style.setProperty('--side', (phone || s.hidden ? 0 : s.offsetWidth) + 'px'); document.body.style.setProperty('--foot', $('#foot').offsetHeight + 'px'); W.setInset(phone ? { r: 0, b: s.hidden ? $('#foot').offsetHeight + (W.goal < 0.6 && touch ? 214 : 0) : innerHeight * 0.56, t: $('#top').offsetHeight, l: 0 } : { r: s.hidden ? 0 : s.offsetWidth, b: 0, t: 0, l: $('#col').offsetWidth }); },
+  layout() { const s = $('#side'), phone = innerWidth <= 760; document.body.style.setProperty('--side', (phone || s.hidden ? 0 : s.offsetWidth) + 'px'); document.body.style.setProperty('--foot', $('#foot').offsetHeight + 'px'); W.setInset(phone ? { r: 0, b: s.hidden ? $('#foot').offsetHeight + (W.goal < 0.6 && touch ? 214 : 0) : innerHeight * 0.56, t: $('#top').offsetHeight, l: 0 } : { r: s.hidden ? $('#parts').offsetWidth : s.offsetWidth, b: 0, t: 0, l: $('#col').offsetWidth }); },
   addresses(file, line) { const k = file * 2 ** 24 + line, r = []; for (const [a, p] of M.lineAt) if (p === k && a < M.program.text) r.push(a); return r; },
   toggleBreak(file, line, on) {
     const k = file * 2 ** 24 + line, first = app.addresses(file, line)[0];
@@ -91,7 +100,30 @@ function boot(p, src, name, kind = 0) {
   Object.assign(app, { breaks: new Set(), aim: null, acc: 0, phase: 1, furthest: 0, heatAt: 0 });
   Object.assign(W, { breakLines: app.breaks, picked: false, heatLine: new Map(), focusPc: 0 });
   const main = M.source.findIndex(l => /\bmain\s*\(/.test(l)); W.focusLine = { file: 0, line: Math.max(1, main + 1) }; W.want[1][1] = W.pan[1][1] = -W.focusLine.line;
-  $('#program').value = name; keys = 0; buttons();
+  if (!kind) skipSetup();
+  $('#program').value = name; keys = 0; buttons(); parts();
+}
+/// The library sets up the colours before main starts. Do that part at once, so people meet the program first.
+function skipSetup() {
+  const at = M.program.symbols.find(s => s[0] === 'main')?.[1]; if (at === undefined) return;
+  M.x.clear_breaks(); M.x.set_break(at, 1); M.x.run(400000); M.x.clear_breaks(); M.refresh();
+}
+
+// ---------------------------------------------------------------- the parts of the program
+function parts() {
+  const src = M.source, list = app.parts = [];
+  if (!M.kind) src.forEach((l, i) => { const m = /^(?:[a-z]\w*[\s*]+)+(\w+)\([^;]*\)\s*\{/.exec(l); if (m) list.push({ name: m[1], line: i + 1, about: /^\/\/\s*(.*)/.exec(src[i - 1] || '')?.[1] || '' }); });
+  $('#parts ol').replaceChildren(...[...list].reverse().map(p => el('li', {}, el('button', { onclick: () => { W.held = true; W.want[1][1] = W.pan[1][1] = -Math.min(p.line + 9, src.length); W.focusLine = { file: 0, line: p.line }; app.mark = p.line; } }, el('strong', { textContent: p.name }), el('span', { textContent: p.about })))));
+  app.partAt = null;
+}
+function showParts(l) {
+  const box = $('#parts'), on = l === 1 && app.parts?.length > 2 && $('#side').hidden && innerWidth > 1100;
+  if (box.hidden === on) { box.hidden = !on; app.layout(); }
+  if (W.held && l !== 1) W.held = false;
+  $('#unhold').hidden = !W.held;
+  if (!on || W.focusLine.file) return;
+  const k = app.parts.findLastIndex(p => p.line <= W.focusLine.line), i = app.parts.length - 1 - k;
+  if (k !== app.partAt) { app.partAt = k; [...box.querySelectorAll('li')].forEach((e, n) => e.classList.toggle('here', n === i)); }
 }
 
 // ---------------------------------------------------------------- the clock
@@ -137,7 +169,7 @@ function follow(hard) {
   if (!M.reg('ex_valid') || !hard) return;
   const pc = M.reg('ex_pc');
   if (pc !== W.focusPc) { const d = (pc - W.focusPc) >> 2; W.roll = calm.matches ? 0 : Math.max(-3, Math.min(3, d)); W.focusPc = pc; }
-  const p = M.owner(pc, M.x.user_pc()); if (p) W.focusLine = p;
+  const p = M.owner(pc, M.x.user_pc()); if (p && !W.held) W.focusLine = p;
   app.stopped = null;
 }
 function heat() { const h = M.heat(), m = new Map(); for (const [a, p] of M.lineAt) { const v = h[a >> 2]; if (v) m.set(p, (m.get(p) || 0) + v); } W.heatLine = m; }
@@ -149,7 +181,8 @@ function buttons() {
 }
 const speedText = r => innerWidth <= 760 ? (r >= 1e6 ? (r / 1e6).toFixed(1) + ' MHz' : r >= 1000 ? (r / 1000).toFixed(1) + ' kHz' : r >= 10 ? r.toFixed(0) + ' Hz' : r.toFixed(1) + ' Hz') : r >= 1e6 ? `${(r / 1e6).toFixed(1)} million ticks a second` : r >= 100 ? `${num(r)} ticks a second` : r >= 1.95 ? `${r.toFixed(0)} ticks a second` : `one tick every ${(1 / r).toFixed(1)} s`;
 function note() {
-  const l = Math.min(5, Math.max(0, Math.round(W.d))), h = $('#note h1'), p = $('#note p'), dive = $('#dive');
+  if (app.tour?.on) return;
+  const real = $('#real'), l = Math.min(5, Math.max(0, Math.round(W.d))), h = $('#note h1'), p = $('#note p'), dive = $('#dive');
   let title = LEVELS[l], text = '', go = '';
   const live = !app.running || rate() < 60, src = f => f ? 'the library' : M.kind ? 'your program' : M.name + '.sea';
   if (M.pin(11)) text = 'The two simulators disagree, which should never happen. Open Inspect, then Time.';
@@ -157,8 +190,8 @@ function note() {
   else if (app.aim && W.d > 1.25) text = `Waiting for the machine to reach line ${app.aim.line} again.`;
   else if (l === 0) {
     if (W.picked) { const w = M.writer(...W.pixel), o = M.owner(w.pc, w.user), fn = o && M.func(M.pos(w.pc)?.file === 0 && !M.inHelper(w.pc) ? w.pc : w.user); text = o ? `Line ${o.line} of ${src(o.file)} drew this pixel${fn ? `, inside ${fn}` : ''}.` : 'Nothing has drawn this pixel yet.'; if (o) go = 'Go to that line'; }
-    else text = touch ? 'Everything you see is drawn by a program on a processor made of 90,712 transistors. Pinch or drag the ruler to go inside.' : M.name === 'trench' ? 'Space starts and fires, arrow keys steer. Scroll down over any pixel to go inside the computer.' : 'Scroll down over any pixel to go inside the computer.';
-  } else if (l === 1) { const { file, line } = W.focusLine; text = (app.stopped ? app.stopped + ' ' : '') + (!app.running ? `Line ${line} of ${src(file)} runs next.` : live ? `Line ${line} of ${src(file)} is running.` : `Line ${line} of ${src(file)}. Pink bars show the lines that do the most work.`); go = 'See its instructions'; }
+    else { title = 'A whole computer you can look inside'; text = touch ? 'This picture is drawn by a program, on a processor made of 90,712 simulated transistors.' : M.name === 'trench' ? 'This game runs on a processor made of 90,712 simulated transistors. Space starts it, arrow keys steer.' : 'This runs on a processor made of 90,712 simulated transistors. Scroll over any dot to go inside.'; }
+  } else if (l === 1) { const { file, line } = W.focusLine; const part = W.held && app.parts?.findLast(p => p.line <= line); text = (app.stopped ? app.stopped + ' ' : '') + (W.held ? (part && !file ? `You are reading ${part.name}. ${part.about}` : 'You are reading the program.') : !app.running ? `Line ${line} of ${src(file)} runs next.` : live ? `Line ${line} of ${src(file)} is running.` : `Line ${line} of ${src(file)}. Pink bars show the lines that do the most work.`); go = 'See its instructions'; }
   else if (l === 2) text = explain(M, W.focusPc);
   else if (l === 3) { const b = W.hotBlock; text = b ? `${BLOCKS[b][0]}. ${BLOCKS[b][1]}` : live && W.flips !== undefined ? `${num(W.flips)} of 9,182 gates changed their output in this clock. ${touch ? 'Tap' : 'Click'} a block to see what it does.` : 'Too fast to follow, so this shows one clock in many.'; if (b) go = 'Go inside'; }
   else if (M.gatesOn || W.flips !== undefined) {
@@ -168,6 +201,8 @@ function note() {
   }
   if (h.textContent !== title) h.textContent = title; if (p.textContent !== text) p.textContent = text;
   dive.hidden = !go; if (go && dive.textContent !== go) dive.textContent = go;
+  if (real.lastChild.data !== ' ' + REAL[l]) real.lastChild.data = ' ' + REAL[l];
+  $('#tourgo').hidden = l !== 0 || !!W.picked;
   $('#wavebtn').hidden = l !== 5 || !$('#cell').hidden;
 }
 function waves(on) { $('#cell').hidden = !on; app.waveKey = ''; }
@@ -176,6 +211,7 @@ function chrome() {
   $('#ruler .lead').style.setProperty('--d', Math.min(5, Math.max(0, d)));
   const l = Math.round(Math.min(5, Math.max(0, d)));
   if (l !== app.level) { app.level = l; document.querySelectorAll('#ruler li').forEach((e, i) => { e.classList.toggle('here', i === l); e.firstChild.setAttribute('aria-current', i === l); }); if (l < 5) waves(false); app.layout(); W.free(); }
+  showParts(l);
   const u = unit(); if (u !== app.unit) { app.unit = u; buttons(); }
   const mini = $('#mini'); mini.hidden = d < 0.75; if (!mini.hidden) mini.firstChild.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(M.picture()), 320, 240), 0, 0);
   $('#pad').hidden = !(touch && d < 0.5);
@@ -185,7 +221,7 @@ function chrome() {
 
 // ---------------------------------------------------------------- hands
 let keys = 0; const since = {}, pad = new Set();
-const send = () => { let b = keys; for (const p of pad) b |= p; M.x.set_buttons(b); };
+const send = () => { let b = keys; for (const p of pad) b |= p; W.buttons = b; M.x.set_buttons(b); };
 const KEYS = { ArrowLeft: 1, ArrowRight: 2, ArrowUp: 4, ArrowDown: 8, ' ': 16, z: 16, x: 32, Enter: 64 };
 function dive() {
   const l = Math.round(W.d);
@@ -232,7 +268,8 @@ function hands() {
     if (e.key === 'Tab') document.body.classList.add('tabbing');
     if (typing(e) || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.key === 'PageDown' || e.key === 'PageUp') { e.preventDefault(); if (e.key === 'PageDown') dive(); else app.go(Math.max(0, Math.round(W.goal) - 1)); return; }
-    if (e.key === 'Escape') { panel.open(null); return; }
+    if (app.tour.on && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) { e.preventDefault(); return app.tour.show(app.tour.k + (e.key === 'ArrowRight' ? 1 : -1)); }
+    if (e.key === 'Escape') { if (app.tour.on) return app.tour.end(); panel.open(null); return; }
     if (e.key === '.') return app.step(1); if (e.key === ',') return app.step(-1);
     const b = KEYS[e.key.length === 1 ? e.key.toLowerCase() : e.key];
     if (b) { e.preventDefault(); keys |= b; if (!e.repeat) since[b] = performance.now(); send(); }
@@ -247,10 +284,11 @@ function hands() {
   ruler.addEventListener('pointermove', e => { if (on === 'maybe' && e.buttons && Math.abs(e.movementY) > 2) { on = true; ruler.setPointerCapture(e.pointerId); } if (on === true) slide(e); });
   ruler.addEventListener('pointerup', () => { on = false; }); ruler.addEventListener('pointercancel', () => { on = false; });
   LEVELS.forEach((n, i) => ruler.querySelector('ol').append(el('li', { style: `--i:${i}` }, el('button', { textContent: n, 'aria-label': n, onclick: () => { if (W.goal < 0.5 && i > 0) aimPixel(); if (W.goal < 1.5 && i > 1 && app.running && rate() > 60) app.aimAt(W.focusLine.file, W.focusLine.line); app.go(i); } }))));
+  $('#unhold').onclick = () => { W.held = false; const p = M.owner(M.reg('ex_pc'), M.x.user_pc()); if (p) W.focusLine = p; };
   $('#dive').onclick = dive; $('#mini').onclick = () => app.go(0); $('#wavebtn').onclick = () => waves(true); $('#cell .x').onclick = () => waves(false);
   $('#run').onclick = () => app.running ? app.pause() : app.resume(); $('#step').onclick = () => app.step(1); $('#back').onclick = () => app.step(-1);
   $('#speed').oninput = e => { app.manual = fromSlider(+e.target.value); app.acc = 0; }; $('#auto').onclick = () => { app.manual = null; app.acc = 0; };
-  $('#program').onchange = e => { load(e.target.value); app.running = true; app.manual = null; buttons(); v.focus(); };
+  $('#program').onchange = e => { app.tour.end(); load(e.target.value); app.running = true; app.manual = null; buttons(); v.focus(); };
   new ResizeObserver(() => app.layout()).observe($('#foot'));
   addEventListener('resize', () => { W.resize(); app.layout(); buttons(); });
 }
@@ -273,8 +311,8 @@ function frame(t) {
   // On a slow screen, draw fewer pixels before dropping frames.
   if (raw < 0.2) pace += (raw - pace) * 0.03;
   if (trial !== 'done' && frames % 120 === 0) {
-    if (trial && pace > trial.pace * 0.88) { W.ratio = trial.ratio; W.resize(); trial = 'done'; } // it did not help, so the limit is elsewhere
-    else if (pace > 0.021 && W.ratio > 0.8) { trial = { pace, ratio: W.ratio }; W.ratio *= 0.8; W.resize(); } else trial = null;
+    if (trial && pace > trial.pace * 0.88) { W.ratio = trial.ratio; W.resize(); trial = 'done'; W.glow.on = true; } // it did not help, so the limit is elsewhere
+    else if (pace > 0.021 && W.ratio > 0.8) { trial = { pace, ratio: W.ratio }; if (pace > 0.036) W.glow.on = false; W.ratio *= 0.8; W.resize(); } else trial = null;
   }
 }
 
@@ -287,7 +325,7 @@ function frame(t) {
     if (typeof app.draft?.source !== 'string') app.draft = { source: app.starter, kind: 0 };
     W = app.W = new World($('#view'), M, atlas);
     $('#program').append(...PROGRAMS.map(([v, n]) => el('option', { value: v, textContent: n })));
-    panel = app.panel = new Panel(app); hands(); load('trench'); app.layout(); W.inset = { ...W.insetGoal }; W.free();
+    panel = app.panel = new Panel(app); app.tour = new Tour(app); hands(); load('trench'); app.layout(); W.inset = { ...W.insetGoal }; W.free();
     app.go(0); W.d = calm.matches ? 0 : 0; buttons();
     requestAnimationFrame(t => { last = t; frame(t); $('#load').classList.add('gone'); app.t2 = performance.now(); }); app.t1 = performance.now(); app.log = [];
   } catch (e) { $('#load p').textContent = `The computer could not start: ${e.message}`; throw e; }

@@ -17,6 +17,8 @@ Play the game, then scroll. You go into a pixel, to the line of the program that
 
 [What is real and what is simplified](docs/HONESTY.md) | [The plan and design choices](docs/PLAN.md)
 
+Press **Show me how it works** on the page to follow one dot of the game from the picture down to the switches that made it.
+
 ## Run it on your own PC
 
 ```

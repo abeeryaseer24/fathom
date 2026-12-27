@@ -3,6 +3,8 @@
 import * as THREE from 'three';
 import { Boxes, shared, NET_W } from './boxes.js';
 import { TextBatch } from './text.js';
+import { Soft } from './soft.js';
+import { Glow } from './glow.js';
 import { makeFaces } from './faces.js';
 import { buildTransistors, animateCharge } from './transistors.js';
 import { ABI } from './machine.js';
@@ -37,24 +39,25 @@ export class World {
     this.g = [0, 1, 2, 3].map(() => { const g = new THREE.Group(); this.scene.add(g); return g; });
     this.d = 0; this.goal = 0; this.inset = { l: 0, r: 0, t: 0, b: 0 }; this.mouse = [0, 0]; this.sway = [0, 0];
     this.pixel = [160, 120];
-    this.pan = [[0, -26], [19, 0], [11.4, -1.4], [M.chip.width / 2, -M.chip.height / 2 + 7], [0, 0], [0, 0]];
+    this.pan = [[0, -66], [19, 0], [11.4, -1.4], [M.chip.width / 2, -M.chip.height / 2 + 7], [0, 0], [0, 0]];
     this.want = this.pan.map(p => [...p]);
     this.focusLine = { file: 0, line: 1 }; this.focusPc = 0; this.roll = 0;
     this.atlas = atlas;
     this.buildGame(); this.buildProgram(); this.buildInstructions(); this.buildChip();
     this.selectCell(this.defaultCell(), true);
-    this.resize();
+    this.glow = new Glow(this.r, this.scene, this.cam);
+    this.resize(); this.centre(0); this.pan[0] = [...this.want[0]];
   }
   text(k, max) { const t = new TextBatch(this.atlas, max); this.g[k].add(t.mesh); return t; }
   boxes(k, max, o) { const b = new Boxes(max, o); this.g[k].add(b.mesh); return b; }
 
   // ---------------------------------------------------------------- camera
-  size(i) { const slim = this.aspect < 0.85; return slim && i < 4 ? [[344, 330], [25, 25], [31, 16], [this.M.chip.width + 3, this.M.chip.height + 33]][i] : [[372, 366], [48, 27], [32.5, 16], [this.M.chip.width + 9, this.M.chip.height + 33], [7, 6.6], [Math.max(1.35, (this.wide || 0) * 1.2), 1.42]][i]; }
+  size(i) { const slim = this.aspect < 0.85; return slim && i < 4 ? [[344, 330], [25, 25], [31, 16], [this.M.chip.width + 3, this.M.chip.height + 33]][i] : [[470, 408], [48, 27], [32.5, 16], [this.M.chip.width + 9, this.M.chip.height + 33], [7, 6.6], [Math.max(1.35, (this.wide || 0) * 1.2), 1.42]][i]; }
   height(i) { const [w, h] = this.size(i); return Math.max(h, w / this.aspect); }
   resize() {
     const w = innerWidth, h = innerHeight;
     this.r.setPixelRatio(this.ratio); this.r.setSize(w, h, false);
-    this.w = w; this.h = h; this.free();
+    this.w = w; this.h = h; this.glow.size(w, h, this.ratio); this.free();
   }
   free() {
     const { l, r, t, b } = this.inset, fw = Math.max(120, this.w - l - r), fh = Math.max(120, this.h - t - b);
@@ -112,11 +115,12 @@ export class World {
     this.want[i][0] -= dx * u; this.want[i][1] += dy * u / Math.cos(TILT[i]);
     this.pan[i] = [...this.want[i]];
     this.touched = performance.now();
+    if (i === 1) { this.held = true; this.want[1][1] = this.pan[1][1] = Math.min(-1, Math.max(-this.sheet(this.focusLine.file).length, this.want[1][1])); }
     if (i === 1) this.side = Math.min(30, Math.max(0, (this.side || 0) - dx * u));
     if (i === 3) { this.want[3][0] = Math.min(this.M.chip.width, Math.max(0, this.want[3][0])); this.want[3][1] = Math.min(8, Math.max(-this.M.chip.height, this.want[3][1])); }
     if (i >= 4) { const c = this.nearest(this.want[i][0], this.want[i][1]); if (c) this.focusCell = c; this.want[9 - i] = [...this.want[i]]; this.pan[9 - i] = [...this.want[i]]; }
   }
-  centre(i) { this.want[i] = i === 0 ? [0, -26] : i === 2 ? [11.4, -1.4] : [this.M.chip.width / 2, -this.M.chip.height / 2 + 7]; }
+  centre(i) { this.want[i] = i === 0 ? [0, this.aspect < 0.85 ? -26 : -66] : i === 2 ? [11.4, -1.4] : [this.M.chip.width / 2, -this.M.chip.height / 2 + 7]; }
 
   // ---------------------------------------------------------------- 0: the computer and its screen
   buildGame() {
@@ -130,43 +134,77 @@ export class World {
           vec2 e = clamp(w, 1e-5, 1.0), q = fract(p); // blend only across the last screen pixel of each edge
           vec2 s = floor(p) + clamp(q / e, 0.0, 0.5) + clamp((q - 1.0) / e + 0.5, 0.0, 0.5);
           vec3 c = texture2D(map, s / size).rgb;
-          float near = smoothstep(0.12, 0.03, max(w.x, w.y));      // close up, each pixel shows its three lamps
-          vec2 f = fract(p); float gap = smoothstep(0.0, 0.04 + w.x, min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y)));
+          float near = smoothstep(0.016, 0.007, max(w.x, w.y));    // very close, each pixel shows its three lamps
+          vec2 f = fract(p); float grid = smoothstep(0.14, 0.05, max(w.x, w.y)), gap = smoothstep(0.0, 0.04 + w.x, min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y)));
           float third = floor(f.x * 3.0); vec3 lamp = vec3(third == 0.0, third == 1.0, third == 2.0);
           vec3 z = c * (0.45 + 1.1 * lamp) * (0.55 + 0.45 * gap);
+          c *= mix(1.0, 0.8 + 0.2 * gap, grid);
           gl_FragColor = vec4(mix(c, z, near * 0.75), alpha); }`,
     });
     const q = new THREE.Mesh(new THREE.PlaneGeometry(320, 240), this.screenMat);
     q.renderOrder = 1;
-    const b = this.gameBoxes = this.boxes(0, 700);
-    b.begin();
-    const alu = hex('#c3cdd2'), black = hex('#15191c'), board = hex('#123f46'), gold = hex('#d8b45a'), chip = hex('#1d2226');
-    b.add(0, -14, -20, 470, 390, 5, board, { metal: 0.12 });
-    for (const [x, y, w, h] of [[0, 126, 344, 12], [0, -126, 344, 12], [-166, 0, 12, 240], [166, 0, 12, 240]]) b.add(x, y, 0, w, h, 14, alu, { metal: 0.75 });
-    b.add(0, 0, -9, 344, 264, 14, black, { metal: 0.3 });
-    const part = (x, y, w, h, pins) => {
-      b.add(x, y, -13, w, h, 9, chip, { metal: 0.15 });
-      for (let i = 0; i < pins; i++) { const px = x - w / 2 + (i + 0.5) * w / pins; b.add(px, y + h / 2 + 2.5, -16, w / pins * 0.45, 6, 2, gold, { metal: 1 }); b.add(px, y - h / 2 - 2.5, -16, w / pins * 0.45, 6, 2, gold, { metal: 1 }); }
-    };
-    part(-112, -166, 58, 30, 14); part(-30, -166, 70, 26, 18); part(52, -166, 58, 26, 14);
-    for (let i = 0; i < 3; i++) { b.add(118 + i * 26, -166, -14, 18, 18, 8, alu, { metal: 0.6 }); b.add(118 + i * 26, -166, -8, 12, 12, 8, i === 2 ? LIVE : black, { metal: 0.1 }); }
-    for (let i = 0; i < 15; i++) { b.add(-72.5, -178 + i * 1.7, -17.3, 19, 0.7, 0.4, gold, { metal: 1 }); b.add(14, -177 + i * 1.6, -17.3, 18, 0.7, 0.4, gold, { metal: 1 }); }
-    for (let i = 0; i < 24; i++) b.add(30 + i * 2, -146, -17.3, 0.8, 18, 0.4, gold, { metal: 1 });
-    for (const x of [-222, 222]) for (const y of [168, -196]) { b.add(x, y, -17, 14, 14, 1, gold, { metal: 1 }); b.add(x, y, -16.4, 7, 7, 0.6, black); }
-    this.gameStatic = b.n;
-    b.end();
-    b.mesh.renderOrder = 0;
-    this.g[0].add(q);
-    const t = this.gameText = this.text(0, 200);
-    t.begin();
-    t.add('Plumb', -112, -165, -8.2, 11, PAPER, { align: 0.5 }); t.add('RV32I processor', -112, -175, -8.2, 5, FOG, { align: 0.5 });
-    t.add('128 KB memory', -30, -168, -8.2, 7, PAPER, { align: 0.5 }); t.add('Video', 52, -168, -8.2, 7, PAPER, { align: 0.5 });
-    t.end();
+    const soft = this.gameSoft = new Soft(60), glow = this.gameGlow = new Soft(4, true);
+    soft.begin(); const shade = (x, y, z, w, h, blur, a) => soft.add(x, y, z, w, h, blur, [0.01, 0.05, 0.07], a);
+    const b = this.gameBoxes = this.boxes(0, 1400), t = this.gameText = this.text(0, 700);
+    b.begin(); t.begin();
+    const alu = hex('#c9d2d6'), black = hex('#12171a'), board = hex('#0f4a44'), copper = hex('#1b655b'), gold = hex('#dcb862'), chip = hex('#1a2024'), silk = hex('#cfe5df'), steel = hex('#aeb9be'), pcb = hex('#1f6b3a');
+    const P = -17.4; // the surface of the board
+    // the board and the desk under it
+    shade(0, -66, -24, 500, 420, 30, 0.55);
+    b.add(0, -66, -20.2, 480, 400, 5, board, { metal: 0.1 });
+    for (const x of [-229, 229]) for (const y of [122, -254]) { b.add(x, y, P, 13, 13, 0.8, gold, { metal: 1 }); b.add(x, y, P + 0.5, 6.5, 6.5, 0.5, black); }
+    // the screen stands above the board
+    shade(0, -6, P + 0.2, 344, 262, 13, 0.75);
+    for (const [x, y, w, h] of [[0, 124, 336, 8], [0, -124, 336, 8], [-164, 0, 8, 240], [164, 0, 8, 240]]) b.add(x, y, 0, w, h, 14, alu, { metal: 0.8 });
+    b.add(0, 0, -9, 336, 256, 14, black, { metal: 0.3 });
+    // small parts: resistors and capacitors, in rows beside the chips they serve
+    const small = (x, y, tall, c) => { const [w, h] = tall ? [3.4, 6.6] : [6.6, 3.4]; b.add(x, y, P + 1, w, h, 2.2, c, { metal: 0.1 }); for (const s of [-1, 1]) b.add(x + (tall ? 0 : s * 2.7), y + (tall ? s * 2.7 : 0), P + 1.05, tall ? 3.6 : 1.4, tall ? 1.4 : 3.6, 2.3, steel, { metal: 0.9 }); };
+    const tan = hex('#b08d62'), ink = hex('#20262a');
+    for (let n = 0; n < 7; n++) { small(-55 + n * 9, -247, true, n % 3 ? tan : ink); small(116 + n * 8, -247, true, n % 2 ? tan : ink); }
+    for (let n = 0; n < 4; n++) small(-213, -166 - n * 8, false, tan);
+    // the processor: green carrier, metal lid
+    const cx = -150, cy = -195;
+    shade(cx, cy - 3, P + 0.2, 84, 80, 7, 0.7);
+    b.add(cx, cy, P + 1.6, 82, 78, 3.2, pcb, { metal: 0.1 });
+    for (let n = 0; n < 20; n++) for (const s of [-1, 1]) { b.add(cx - 37.05 + n * 3.9, cy + s * 36.6, P + 3.3, 2.1, 3, 0.4, gold, { metal: 1 }); if (n < 18) b.add(cx + s * 38.6, cy - 33.2 + n * 3.9, P + 3.3, 3, 2.1, 0.4, gold, { metal: 1 }); }
+    b.add(cx, cy, P + 5, 66, 62, 5, steel, { metal: 0.85 }); b.add(cx, cy, P + 8, 56, 52, 2, alu, { metal: 0.9 });
+    t.add('Plumb', cx, cy + 3, P + 9.2, 15, INK, { align: 0.5 }); t.add('32-bit processor', cx, cy - 9, P + 9.2, 5.6, INK, { align: 0.5 });
+    // memory: four chips on a stick
+    shade(-28, -193, P + 0.2, 106, 48, 6, 0.65);
+    b.add(-28, -192, P + 1.4, 106, 48, 2.6, pcb, { metal: 0.1 });
+    for (let n = 0; n < 4; n++) { b.add(-67 + n * 26, -188, P + 4.4, 21, 30, 4, chip, { metal: 0.2 }); b.add(-75 + n * 26, -176, P + 6.45, 1.8, 1.8, 0.2, steel); }
+    for (let n = 0; n < 34; n++) b.add(-78.8 + n * 3.08, -212, P + 2.8, 1.9, 6, 0.5, gold, { metal: 1 });
+    // the video circuit and its ribbon to the screen
+    shade(76, -197, P + 0.2, 52, 52, 6, 0.65);
+    b.add(76, -195, P + 3, 48, 48, 6, chip, { metal: 0.2 });
+    for (let n = 0; n < 14; n++) for (const s of [-1, 1]) { b.add(55.8 + n * 3.1, -195 + s * 26.4, P + 0.6, 1.5, 5, 1.2, steel, { metal: 0.9 }); b.add(76 + s * 26.4, -215.2 + n * 3.1, P + 0.6, 5, 1.5, 1.2, steel, { metal: 0.9 }); }
+    t.add('Video', 76, -198, P + 6.2, 10, PAPER, { align: 0.5 });
+    // the crystal that makes the clock
+    shade(-205, -213, P + 0.2, 13, 26, 4, 0.6); b.add(-206, -211, P + 3.5, 12, 25, 7, steel, { metal: 0.95 });
+    // names printed on the board
+    const label = (s, x, y, size = 7) => t.add(s, x, y, P + 0.3, size, silk, { align: 0.5 });
+    label('Processor', cx, -246.5); label('Memory, 128 KB', -28, -226); label('Graphics', 76, -236); label('Clock', -206, -233, 6); label('Controls', 172, -228);
+    for (const [x, y, w, h] of [[cx, cy, 90, 86], [-28, -192, 113, 55], [76, -195, 62, 62], [172, -188, 86, 66]]) for (const s of [-1, 1]) { b.add(x, y + s * h / 2, P, w, 0.5, 0.1, silk); b.add(x + s * w / 2, y, P, 0.5, h, 0.1, silk); }
+    b.end(); t.end(); soft.end();
+    b.mesh.renderOrder = 0; soft.mesh.renderOrder = -1; soft.mat.depthTest = true; glow.mesh.renderOrder = 0;
+    // copper that carries this machine's own numbers, and controls that light when pressed
+    this.gameLive = this.boxes(0, 420); this.copper = copper;
+    this.g[0].add(q, soft.mesh, glow.mesh);
     this.mark = this.boxes(0, 4, { depthWrite: false }); this.mark.mesh.renderOrder = 3;
   }
   drawGame() {
-    const px = this.M.picture();
+    const M = this.M, px = M.picture();
     this.screen.image.data.set(px); this.screen.needsUpdate = true;
+    const mean = [0, 0, 0]; for (let i = 0; i < 300; i++) { const o = (i * 1021 % 76800) * 4; for (let k = 0; k < 3; k++) mean[k] += px[o + k] / 76500; }
+    const g = this.gameGlow.begin(); g.add(0, -20, -17, 330, 250, 46, mean, 0.8); g.end();
+    // Wires: the address the processor asks for, the word it works on, and the pixels on their way out.
+    const b = this.gameLive.begin(), P = -17.3, bit = (v, i) => ({ live: 0.8, was: v >>> i & 1, now: v >>> i & 1, metal: 0.5 });
+    const pc = M.reg('pc'), word = M.reg('mem_result'), at = M.x.cycle_count() * 5 % 76800 | 0;
+    for (let i = 0; i < 16; i++) { b.add(-95, -174 - i * 2.35, P, 25, 1.1, 0.3, this.copper, bit(pc, i + 2)); b.add(37, -174 - i * 2.35, P, 19, 1.1, 0.3, this.copper, bit(word, i)); }
+    for (let i = 0; i < 24; i++) b.add(56 + i * 1.75, -150, P, 0.95, 38, 0.3, this.copper, bit(px[at * 4 + (i >> 3)], i & 7));
+    const k = this.buttons || 0, key = (x, y, m) => { const on = k & m ? 1 : 0; b.add(x, y, -14.6, 15, 15, 4, [0.62, 0.68, 0.7], { metal: 0.7 }); b.add(x, y, -11.6 - on * 1.6, 12, 12, 5, [0.1, 0.13, 0.15], { live: on, was: on, now: on }); };
+    key(150, -176, 4); key(150, -204, 8); key(136, -190, 1); key(164, -190, 2); key(196, -182, 16); key(196, -202, 64);
+    b.end();
   }
   markPixel() {
     const [x, y] = this.anchor(0), H = this.view[0].H, th = H * 0.0022, s = Math.max(1, H * 0.016) + th;
@@ -182,7 +220,7 @@ export class World {
     const v = this.view[1], t = this.progText.begin(), b = this.progBoxes.begin();
     const { file, line } = this.focusLine, src = this.sheet(file), half = Math.min(46, v.H * this.h / this.fh / 2 + 2);
     const from = Math.max(1, Math.floor(-v.c[1] - half)), to = Math.min(src.length, Math.ceil(-v.c[1] + half));
-    const bps = this.breakLines || new Set();
+    const bps = this.breakLines || new Set(), room = Math.max(40, v.c[0] + v.H * this.aspect / 2 - 4) - 2.4 - (this.aspect < 0.85 ? 0 : 1);
     let peak = 0.0001; for (const [k, h] of this.heatLine) if (k >> 24 === file && h > peak) peak = h;
     for (let n = from; n <= to; n++) {
       const y = -n, hot = Math.sqrt((this.heatLine.get(file << 24 | n) || 0) / peak);
@@ -190,8 +228,9 @@ export class World {
       if (n === line) b.add(24, y, -0.06, 49, 1, 0.02, mix(this.bg, LIVE, 0.16));
       if (bps.has(file << 24 | n)) b.add(-0.55, y, 0.02, 0.5, 0.5, 0.2, LIVE);
       t.add(String(n), 1.6, y - 0.18, 0, 0.5, n === line ? LIVE : FOG, { font: 0, align: 1 });
+      const size = 0.62 * Math.min(1, room / Math.max(1, t.width(src[n - 1], 0.62, 0))); // a very long line is drawn smaller, never cut
       let x = 2.4;
-      for (const [s, c] of colour(src[n - 1])) { if (x > 62) break; x = t.add(s, x, y - 0.2, 0, 0.62, c, { font: 0 }); }
+      for (const [s, c] of colour(src[n - 1])) x = t.add(s, x, y - 0.2, 0, size, c, { font: 0 });
     }
     t.end(); b.end();
   }
@@ -374,16 +413,16 @@ export class World {
     this.sway[0] += (this.mouse[0] - this.sway[0]) * k * 0.6; this.sway[1] += (this.mouse[1] - this.sway[1]) * k * 0.6;
     this.roll += (0 - this.roll) * q;
     this.wide = (this.wide || 0) + ((this.focusCell?.w || 0) - (this.wide || 0)) * q; // room for wide cells
-    if (now - (this.touched || -1e9) > 5000) this.want[1][1] = -this.focusLine.line;
+    if (!this.held) this.want[1][1] = -this.focusLine.line;
     this.want[1][0] = Math.min(24, this.height(1) * this.aspect / 2 - (this.aspect < 0.85 ? 1.6 : 6.4)) + (this.side || 0);
     this.want[2][0] = 11.4;
     this.place();
     const [a0, a1, a2, a3] = this.alpha;
-    if (a0 > 0) { this.drawGame(); this.markPixel(); this.screenMat.uniforms.alpha.value = a0; for (const m of [this.gameBoxes, this.mark, this.gameText]) m.mat.uniforms.alpha.value = a0; }
+    if (a0 > 0) { this.drawGame(); this.markPixel(); this.screenMat.uniforms.alpha.value = a0; for (const m of [this.gameBoxes, this.mark, this.gameText, this.gameLive, this.gameSoft, this.gameGlow]) m.mat.uniforms.alpha.value = a0; }
     if (a1 > 0) { this.drawProgram(); for (const m of [this.progText, this.progBoxes]) m.mat.uniforms.alpha.value = a1; }
     if (a2 > 0) { this.drawInstructions(); for (const m of [this.insText, this.insBoxes]) m.mat.uniforms.alpha.value = a2; }
     if (a3 > 0) this.drawChip(a3, dt);
-    this.r.render(this.scene, this.cam);
+    this.glow.render(this.d);
   }
   drawChip(a3) {
     const v = this.view[3], H = v.H, lid = smooth(34, 62, H) * a3, inside = smooth(4.5, 4.8, this.d);

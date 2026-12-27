@@ -21,6 +21,10 @@ When you set a high clock speed while looking at the chip, the fast simulator ru
 - The 128 KB memory, the two screen pages, the palette and the circuit that sends the picture out. They are plain storage in the simulators.
 - On a real chip the memory would take more transistors than the processor: 128 KB alone is over 6 million.
 
+## The board you see first
+
+The board around the screen is a drawing that shows the parts of the computer. It is not a finished circuit board. Its copper lines do show numbers taken from the running machine: the address of the next instruction, the last word read from memory, and one dot of the picture. They are samples, a few times a second, because the real values change millions of times a second. The controls light when you press them.
+
 ## Simplified
 
 - **Time inside a clock.** The ripple you see follows logic depth, the number of gates a signal has passed. Real gates differ in speed, and short false pulses are not shown.

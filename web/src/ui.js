@@ -15,6 +15,7 @@ export class Panel {
     $('#side .x').onclick = () => this.open(null);
   }
   open(mode, tab) {
+    if (mode) this.app.tour?.end(true);
     if (tab) this.tab = tab;
     const from = this.mode;
     this.mode = mode; this.lesson = null;
@@ -31,6 +32,9 @@ export class Panel {
   learn() {
     this.show(el('p', { textContent: 'Six short lessons, from the game down to the transistors. Each one uses the running machine.' }), el('div', { style: 'margin-top:16px' },
       LESSONS.map((l, i) => el('button', { className: 'lesson' + (this.doneSet.has(i) ? ' done' : ''), onclick: () => this.teach(i, 0) }, el('strong', { textContent: l.title }), el('span', { className: 'quiet', textContent: l.about })))),
+      el('h3', { textContent: 'This computer and your PC' }),
+      el('table', { className: 'versus' }, [['', 'Fathom', 'A normal laptop'], ['Clock', '12.5 million ticks a second', '3 to 5 billion'], ['Memory', '128 KB', '16 GB, about 130,000 times more'], ['Processor', '1 core, 1 step a tick at most', '8 or more cores, several steps a tick'], ['Switches', '90,712 in the processor', 'Billions'], ['Screen', '76,800 dots', 'About 2 million'], ['Also has', 'Timer, keyboard, buttons', 'Disk, network, sound, Windows']].map((r, n) => el('tr', {}, r.map((c, i) => el(n && i ? 'td' : 'th', { textContent: c }))))),
+      el('p', { className: 'quiet', textContent: 'The way it works is the same: a program in memory, a processor that follows it one step after another, and numbers that become a picture.' }),
       el('h3', { textContent: 'What is real here' }),
       el('p', { className: 'quiet', textContent: 'Every gate of the processor is simulated, and so is every transistor inside those gates, as an on or off switch. The curves at the bottom use textbook equations. Program memory and the screen are simulated as plain storage, without transistors. The same processor is written in Verilog and gives the same result on every clock in our tests. It has not been run on a real FPGA.' }));
   }
