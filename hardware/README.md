@@ -1,37 +1,50 @@
 # The console board
 
-A handheld that runs Trench on Plumb, our own processor. This is a **draft schematic**. No board has been laid out, ordered or built, and Plumb has never run on a real FPGA.
+![The console](pictures/console.png)
 
-Open `console/console.kicad_pro` in KiCad 10, or read [console.pdf](console.pdf).
+A handheld that is designed to run Trench on Plumb, our own processor. 156 x 74 mm, four copper layers, 101 parts.
 
-| Sheet | State |
+**This is a finished layout on paper.** No board has been ordered or built, no person has reviewed it for manufacture, and Plumb has never run on a real FPGA. The pictures are computer drawings.
+
+| Under the screen | Back |
 |---|---|
-| FPGA, flash, clock, programming plug | Drawn |
-| Memory, 1 MB | Drawn |
-| Screen | Drawn; the plug order waits for the exact screen module |
-| Buttons and speaker | One button drawn, the rest to do by hand |
-| Power | To do by hand |
+| ![Chips](pictures/chips.png) | ![Back](pictures/back.png) |
+
+Open `console/console.kicad_pro` in KiCad 10, or read the circuit in [console.pdf](console.pdf).
 
 ## Why these parts
 
-- **FPGA: iCE40HX4K, TQ144.** Its legs are on the outside, so it can be soldered by hand. Plumb alone takes 2,438 of 7,680 cells and reaches 39.6 MHz in the timing report; it needs 12.5 MHz. Video and the memory controller are not in that number yet.
+- **FPGA: iCE40HX4K, TQ144.** Its legs are on the outside, so it can be soldered by hand. Plumb alone takes 2,438 of 7,680 cells and reaches 39.6 MHz in the timing report; it needs 12.5 MHz.
 - **Memory: two 256K x 16 chips, 10 ns.** The FPGA has too little memory inside for the game and two screen pages. Two chips side by side give a whole 32-bit word at once.
-- **Screen: ILI9341 with 8 data wires.** Its serial version is rated for about 8 pictures a second at this size. Eight wires allow about 98.
+- **Screen: Adafruit 1770, 320 x 240, 8 data wires.** Its serial way is rated for about 8 pictures a second. Eight wires allow about 98. It plugs in over the chips.
+- **Power: USB-C or one lithium cell.** With USB in, the board runs from USB and the cell only charges, at about 300 mA. The 1.2 V supply starts before the 3.3 V one, as the FPGA wants.
+- **Inner layers:** one whole sheet of ground and one of 3.3 V. Signals run on the outside.
 
-## Files
+## How it is made
 
-- `pins.mjs`: which FPGA leg carries which signal. The schematic and `console.pcf` both come from it.
-- `schematic.mjs`: writes the sheets. It never overwrites `controls` and `power`, which are drawn by hand.
-- `check.mjs`: compares KiCad's own netlist with the pin table and the memory chip's legs.
-- `regfile_bram.v`: the register file in the FPGA's memory blocks, to save space. `regfile_test.v` compares it with the original.
+`bash hardware/build.sh` makes everything again in about a minute.
+
+- `schematic.mjs`: the circuit. `pins.mjs` and `pinmap.json`: which FPGA leg carries which signal.
+- `legs.mjs`: chooses those legs, so that wires stay short and cross little.
+- `place.py`: where each part sits. `finish.py`: copper sheets, labels and the picture on the back.
+- `route.cpp`: draws the copper. Each net finds its own cheapest path; where two want the same place, that place gets dearer and they try again.
+- `check.mjs`: compares KiCad's netlist with the pin table and the memory chip's legs.
+- `regfile_bram.v`: the register file in the FPGA's memory blocks, to save space.
+- `factory/`: files a board maker asks for, and the parts list.
+
+These scripts overwrite the KiCad files. If you edit the board by hand in KiCad, stop using `build.sh`.
 
 ## Checked
 
-- KiCad's rule check: 0 errors, 7 warnings. The warnings are the signals waiting for the buttons and speaker sheet.
-- 208 FPGA and memory legs: 0 wrong.
-- The place-and-route tool accepts all 95 signals on these legs.
+- KiCad: 0 circuit errors, 0 board rule errors, 0 open connections, 0 differences between circuit and board. A copy broken on purpose was caught.
+- 209 FPGA and memory legs: 0 wrong. The memory legs follow the chip's own datasheet.
+- The place-and-route tool accepts all 96 signals on these legs, with the clock on leg 49.
 - Register file: 1,000,000 random clocks, 0 differences. Trench and Solid with it in the whole computer: 0 wrong pixels.
 
 ## Before ordering
 
-Confirm the memory chip's legs, the PLL filter and the power-up order against the current datasheets, and the screen plug against the real module.
+1. Have someone with board experience look it over.
+2. Finish the FPGA side: the memory controller, the screen driver and sound do not exist yet, so the full circuit has not been shown to fit.
+3. Check the FPGA's supply filter and start-up order against Lattice's current checklist, TN1252.
+4. Hold the real screen module, battery plug and power switch against the drawing. Battery plugs are often wired the other way round, and a wrong one can damage the board or the cell.
+5. The battery must have its own protection circuit.

@@ -1,6 +1,7 @@
 target/
 node_modules/
 build/
+hardware/**/*.lck
 third_party/
 web/dist/
 *.log

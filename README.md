@@ -19,6 +19,10 @@ Play the game, then scroll. You go into a pixel, to the line of the program that
 
 Press **Show me how it works** on the page to follow one dot of the game from the picture down to the switches that made it.
 
+![The console board, a computer drawing](hardware/pictures/console.png)
+
+The same computer as a handheld board, designed in KiCad: [hardware](hardware/README.md). Not built yet.
+
 ## Run it on your own PC
 
 ```
@@ -64,4 +68,4 @@ Last full run, on the code in this commit:
 - **Transistor curves:** 94 transitions, at most 0.0003 V away from LTspice.
 - **Board design:** every VGA pixel matches the page's picture for all three programs, after the first page flip. Before that a program draws on the visible page, so the moving beam can catch it half drawn.
 - **FPGA fit:** fits an ECP5-85F on paper (206 of 208 memory blocks). Not tested on a board.
-- **Console board:** a draft KiCad schematic in [hardware](hardware/README.md). Nothing has been laid out or built.
+- **Console board:** a full KiCad design in [hardware](hardware/README.md), with 0 rule errors and 0 open connections. It has not been built.

@@ -1,0 +1,5 @@
+(version 1)
+# The USB socket's own pads sit 0.17 mm from its locating pegs. That is the maker's pattern.
+(rule "USB socket pegs"
+  (condition "A.memberOfFootprint('J5') && B.memberOfFootprint('J5')")
+  (constraint hole_clearance (min 0.17mm)))
