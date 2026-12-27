@@ -3,6 +3,7 @@ use std::{fs, process::Command, time::Instant};
 mod random;
 mod seatest;
 mod shot;
+mod spice;
 
 struct Job { name: String, image: Vec<u32>, ram: usize, max: u32, stim: bool, tohost: u32, sig: Option<(u32, u32, String)>, iss: bool, official: bool }
 
@@ -139,6 +140,7 @@ fn main() {
         Some("asmof") => match fathom::sea::compile(&fs::read_to_string(&a[2]).unwrap()) { Ok(c) => println!("{}", c.asm), Err(e) => println!("{e:?}") },
         Some("trace") => trace(&fs::read_to_string(&a[2]).unwrap(), a[3].parse().unwrap()),
         Some("shot") => shot::shot(&a[2], &a[3], &a[4], a.get(5).map(|s| s.as_str()).unwrap_or("")),
+        Some("spice") => spice::check(),
         Some("run") => match run_sea(&fs::read_to_string(&a[2]).unwrap(), 200_000_000) { Ok((o, c)) => println!("{o}\n[{c} cycles]"), Err(e) => println!("{e}") },
         _ => println!("usage: fathom-cli verify [programs] [first seed]"),
     }
