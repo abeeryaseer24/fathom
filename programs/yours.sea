@@ -1,0 +1,26 @@
+// Your program. Change anything, then press Run.
+// Try: another colour, more gravity, or a second ball.
+
+int x = 40;
+int y = 60;
+int speed_x = 3;
+int speed_y = 0;
+
+int main() {
+    while (1) {
+        speed_y = speed_y + 1;          // gravity pulls a little more each frame
+        x = x + speed_x;
+        y = y + speed_y;
+
+        if (x < 12 || x > 308) speed_x = -speed_x;
+        if (y > 200) { y = 200; speed_y = -20; }
+
+        clear(NAVY - 4);
+        rect(0, 212, 320, 28, TEAL);
+        disc(x, y, 12, ORANGE);
+        disc(x - 4, y - 4, 3, YELLOW);
+        text(8, 8, "Hello from my own computer", WHITE);
+        show();
+    }
+    return 0;
+}

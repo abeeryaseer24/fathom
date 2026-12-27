@@ -1,0 +1,351 @@
+// Trench: steer a small submarine down a canyon in the sea floor.
+// Arrows move, A fires a flare. Pearls score, bubbles are air, everything else hurts.
+
+struct Thing { int kind; int x; int y; int phase; };
+struct Dot { int x; int y; int life; };
+
+enum { NOTHING, PEARL, BUBBLE, MINE, JELLY, FLARE, BLAST };
+const int THINGS = 14;
+const int DOTS = 20;
+const int WALL = 240;               // first of 16 palette entries that change with depth
+
+const char sub_art[] =
+    "          bb          "
+    "          bb          "
+    "        bbbbbb        "
+    " c   aaaaaaaaaaa      "
+    " cc aaaaaaaaaaaaaaa   "
+    " ccaaaeeaaaeeaaadddd  "
+    "cccaaaeeaaaeeaaaddddd "
+    " ccaaaaaaaaaaaaaadddd "
+    " cc bbbbbbbbbbbbbbbb  "
+    " c   bbbbbbbbbbbb     "
+    "       ff    ff       ";
+const char sub_colors[6] = { 58, 41, 9, 126, 116, 7 };
+
+const char mine_art[] =
+    "      b      "
+    "   b  b  b   "
+    "    aaaaa    "
+    "  baaaaaaab  "
+    "   aaccaaa   "
+    "   aaccaaa   "
+    "bbbaaaaaaabbb"
+    "   aaaaaaa   "
+    "   aaaaaaa   "
+    "  baaaaaaab  "
+    "    aaaaa    "
+    "   b  b  b   "
+    "      b      ";
+const char mine_colors[3] = { 21, 11, 30 };
+
+const char jelly_art[] =
+    "     aaaa     "
+    "   aaaaaaaa   "
+    "  aabbaaaaaa  "
+    " aabbaaaaaaaa "
+    " aabaaaaaaaaa "
+    " aaaaaaaaaaaa "
+    "  c c cc c c  ";
+const char jelly_colors[3] = { 200, 206, 196 };
+
+const char pearl_art[] = "  aaa  " " aabba " "aabbaaa" "aabaaac" "aaaaacc" " aaacc " "  ccc  ";
+const char pearl_colors[3] = { 13, 15, 10 };
+
+struct Thing things[14];
+struct Dot dots[20];
+short left[256]; short right[256];  // the canyon walls, one entry per row of water
+int far_shift;
+
+int x, y, vx, vy;                   // the submarine, in sixteenths of a pixel
+int facing;
+int scroll;                         // how far down the top of the screen is
+int made;                           // the last row of canyon made so far
+int gap, middle, drift, bend;
+int hull, air, pearls, hurt, reload, best;
+int tick;
+
+void depth_colors() {
+    // Water goes from teal, through blue, to almost black as you sink.
+    int d = scroll >> 5;
+    int r = clamp(20 - (d >> 3), 4, 20);
+    int g = clamp(120 - (d >> 1), 10, 120);
+    int b = clamp(140 - (d >> 2), 34, 140);
+    for (int i = 0; i < 8; i++) {
+        int k = 4 + i;
+        set_color(WALL + i, ((r * k >> 3) << 16) | ((g * k >> 3) << 8) | (b * k >> 3));
+    }
+    int warm = clamp(d >> 2, 0, 40);
+    for (int i = 0; i < 8; i++) {
+        int k = 2 + i;
+        set_color(WALL + 8 + i, (((30 + warm) * k >> 2) << 16) | (((44 - (warm >> 1)) * k >> 2) << 8) | (52 * k >> 2));
+    }
+}
+
+void add_thing(int kind, int px, int py) {
+    for (int i = 0; i < THINGS; i++)
+        if (things[i].kind == NOTHING) {
+            things[i].kind = kind;
+            things[i].x = px;
+            things[i].y = py;
+            things[i].phase = random(256);
+            return;
+        }
+}
+
+void make_row() {
+    made++;
+    if ((made & 15) == 0) {
+        bend = random(5) - 2;
+        if (middle < 100) bend = 2;
+        if (middle > 220) bend = -2;
+        int want = 190 - (scroll >> 7);
+        if (want < 96) want = 96;
+        gap += (want > gap) ? 3 : -3;
+    }
+    if ((made & 3) == 0 && drift != bend) drift += drift < bend ? 1 : -1;
+    middle += (made & 1) ? drift : 0;
+    int rough = (sin(made * 5) + sin(made * 11)) >> 6;
+    left[made & 255] = clamp(middle - (gap >> 1) + rough + random(2), 6, 200);
+    right[made & 255] = clamp(middle + (gap >> 1) + rough - random(2), 120, 314);
+
+    if (made > 300 && made % 46 == 0) {
+        int l = left[made & 255] + 16, w = right[made & 255] - left[made & 255] - 32;
+        int kind = PEARL, dice = random(10);
+        if (dice > 3) kind = MINE;
+        if (dice > 6) kind = JELLY;
+        if (made % 368 == 0) kind = BUBBLE;
+        add_thing(kind, l + random(w), made);
+    }
+}
+
+void spark(int px, int py) {
+    struct Dot* d = &dots[random(DOTS)];
+    d->x = px * 16;
+    d->y = py * 16;
+    d->life = 20 + random(30);
+}
+
+void burst(int px, int py) { for (int i = 0; i < 8; i++) spark(px + random(13) - 6, py + random(13) - 6); }
+
+void art(int px, int py, const char* rows, int w, const char* colors, int flip) {
+    int step = flip ? -1 : 1, start = flip ? px + w - 1 : px;
+    for (; *rows; py++) {
+        int cx = start;
+        for (int i = 0; i < w; i++) {
+            int c = *rows++;
+            if (c != ' ') pixel(cx, py, colors[c - 'a']);
+            cx += step;
+        }
+    }
+}
+
+void draw_water() {
+    int lamp_x = (x >> 4) + (facing ? 2 : 20);
+    int lamp_y = (y >> 4) + 8;
+    char* row = screen;
+    for (int sy = 0; sy < HEIGHT; sy++) {
+        int w = scroll + sy;
+        int l = left[w & 255], r = right[w & 255];
+        int band = ((sy + (sy & 1) * 12) * 7) >> 8;
+        int shade = WALL + 7 - band;
+        int sway = sin((w >> 1) + far_shift) >> 5;
+        int fl = l + 14 + sway, fr = r - 14 + (sin(w + 90) >> 5);
+        int rock = WALL + 9 + ((w >> 3 ^ w >> 5) & 3);
+
+        fill_bytes(row, rock, l);
+        fill_bytes(row + l, WALL + 14, 2);
+        fill_bytes(row + l + 2, shade - 1, fl - l - 2);
+        fill_bytes(row + fl, shade, fr - fl);
+        fill_bytes(row + fr, shade - 1, r - 2 - fr);
+        fill_bytes(row + r - 2, WALL + 13, 2);
+        fill_bytes(row + r, rock, WIDTH - r);
+
+        int below = sy - lamp_y;
+        if (below > 0 && below < 100) {                     // the headlamp
+            int a = max(lamp_x - (below >> 1) - 3, l + 2), b = min(lamp_x + (below >> 1) + 3, r - 2);
+            int glow = below < 40 ? 2 : 1;
+            if (b > a) fill_bytes(row + a, min(shade + glow, WALL + 7), b - a);
+        }
+        row += WIDTH;
+    }
+}
+
+void draw_things() {
+    for (int i = 0; i < THINGS; i++) {
+        struct Thing* t = &things[i];
+        int px = t->x, py = t->y - scroll, k = t->kind;
+        if (k == PEARL) art(px - 3, py - 3 + (sin(tick * 4 + t->phase) >> 7), pearl_art, 7, pearl_colors, 0);
+        if (k == MINE) {
+            line(px, py + 6, px, min(py + 40, 239), 20);
+            art(px - 6, py - 6, mine_art, 13, mine_colors, 0);
+            if ((tick + t->phase) & 32) rect(px - 1, py - 2, 2, 2, 28);
+        }
+        if (k == JELLY) {
+            art(px - 7, py - 4, jelly_art, 14, jelly_colors, 0);
+            for (int j = 0; j < 5; j++) {
+                int wave = sin(tick * 5 + j * 40 + t->phase) >> 7;
+                line(px - 5 + j * 3, py + 3, px - 5 + j * 3 + wave, py + 9 + (j & 1) * 3, 198);
+            }
+        }
+        if (k == BUBBLE) { circle(px, py, 7, 125); circle(px, py, 6, 122); rect(px - 3, py - 4, 2, 2, 127); }
+        if (k == FLARE) { disc(px, py, 2, 62); pixel(px, py - 4, 45); pixel(px + (tick & 1), py - 6, 43); }
+        if (k == BLAST) { circle(px, py, 20 - t->phase, 45); disc(px, py, t->phase >> 1, 61); }
+    }
+    for (int i = 0; i < DOTS; i++)
+        if (dots[i].life > 0) pixel(dots[i].x >> 4, dots[i].y >> 4, 124 - (dots[i].life < 10) * 3);
+}
+
+void draw_status() {
+    rect(0, 0, WIDTH, 13, WALL + 8);
+    text(6, 3, "DEPTH", 12);
+    number(40, 3, scroll / 12, 15);
+    text(92, 3, "PEARLS", 12);
+    number(132, 3, pearls, 62);
+    text(166, 3, "AIR", 12);
+    rect(188, 4, 64, 5, WALL + 10);
+    rect(188, 4, air >> 6, 5, air < 1000 ? 26 : 122);
+    for (int i = 0; i < 3; i++) rect(268 + i * 14, 4, 10, 5, i < hull ? 58 : WALL + 10);
+}
+
+void damage(int px, int py) {
+    if (hurt) return;
+    hull--;
+    hurt = 70;
+    burst(px, py);
+}
+
+void move_things() {
+    int cx = (x >> 4) + 11, cy = (y >> 4) + 6 + scroll;
+    for (int i = 0; i < THINGS; i++) {
+        struct Thing* t = &things[i];
+        int k = t->kind;
+        if (k == NOTHING) continue;
+        if (t->y < scroll - 20) { t->kind = NOTHING; continue; }
+        if (k == JELLY) { t->x += sin(tick + t->phase) >> 7; if ((tick & 3) == 0) t->y--; }
+        if (k == BUBBLE) t->x += sin(tick * 3 + t->phase) >> 7;
+        if (k == BLAST) { if (--t->phase <= 0) t->kind = NOTHING; continue; }
+        if (k == FLARE) {
+            t->y += 5;
+            if (t->y > scroll + 236 || t->x < left[t->y & 255] || t->x > right[t->y & 255]) { t->kind = NOTHING; continue; }
+            for (int j = 0; j < THINGS; j++) {
+                struct Thing* o = &things[j];
+                if ((o->kind == MINE || o->kind == JELLY) && abs(o->x - t->x) < 10 && abs(o->y - t->y) < 10) {
+                    o->kind = BLAST;
+                    o->phase = 18;
+                    t->kind = NOTHING;
+                    burst(o->x, o->y - scroll);
+                }
+            }
+            continue;
+        }
+        if (abs(t->x - cx) < 14 && abs(t->y - cy) < 11) {
+            if (k == PEARL) { pearls++; t->kind = NOTHING; burst(t->x, t->y - scroll); }
+            if (k == BUBBLE) { air = min(air + 1800, 4095); t->kind = NOTHING; burst(t->x, t->y - scroll); }
+            if (k == MINE || k == JELLY) { damage(t->x, t->y - scroll); t->kind = BLAST; t->phase = 18; }
+        }
+    }
+    for (int i = 0; i < DOTS; i++)
+        if (dots[i].life > 0) { dots[i].life--; dots[i].y -= 14; dots[i].x += random(9) - 4; }
+}
+
+void steer() {
+    int b = buttons();
+    if (b & LEFT) { vx -= 3; facing = 1; }
+    if (b & RIGHT) { vx += 3; facing = 0; }
+    if (b & UP) vy -= 2;
+    if (b & DOWN) vy += 2;
+    vx -= vx / 12;
+    vy -= vy / 12;
+    x += vx;
+    y = clamp(y + vy, 18 * 16, 190 * 16);
+    if (reload) reload--;
+    if ((b & A) && !reload) { add_thing(FLARE, (x >> 4) + 11, scroll + (y >> 4) + 14); reload = 22; }
+
+    int px = x >> 4, row = scroll + (y >> 4) + 6;
+    if (px + 2 < left[row & 255]) { x = (left[row & 255] - 1) * 16; vx = 24; damage(px, y >> 4); }
+    if (px + 20 > right[row & 255]) { x = (right[row & 255] - 21) * 16; vx = -24; damage(px + 20, y >> 4); }
+    if ((tick & 7) == 0) spark(px + (facing ? 22 : 0), (y >> 4) + 6);
+}
+
+void reset() {
+    for (int i = 0; i < THINGS; i++) things[i].kind = NOTHING;
+    for (int i = 0; i < DOTS; i++) dots[i].life = 0;
+    scroll = 0; made = -1; gap = 230; middle = 160; drift = 0; bend = 0;
+    x = 150 * 16; y = 50 * 16; vx = 0; vy = 0; facing = 0;
+    hull = 3; air = 4095; pearls = 0; hurt = 0; reload = 0;
+    while (made < 245) make_row();
+    depth_colors();
+}
+
+void sink(int speed) {
+    scroll += speed;
+    far_shift = scroll >> 2;
+    while (made < scroll + 245) make_row();
+    if ((scroll & 63) < speed) depth_colors();
+}
+
+void centered(int py, const char* s, int color) { text((WIDTH - text_width(s)) / 2, py, s, color); }
+
+void title() {
+    reset();
+    while (!pressed(A) && !pressed(START)) {
+        tick++;
+        x = (150 + (sin(tick) >> 4)) * 16;
+        y = (150 + (sin(tick * 2) >> 6)) * 16;
+        facing = cos(tick) < 0;
+        if (tick & 1) sink(1);
+        if ((tick & 7) == 0) spark((x >> 4) + (facing ? 22 : 0), (y >> 4) + 6);
+        move_things();
+        draw_water();
+        draw_things();
+        art(x >> 4, y >> 4, sub_art, 22, sub_colors, facing);
+        big_text(53, 52, "TRENCH", 6, WALL);
+        big_text(52, 50, "TRENCH", 6, 15);
+        if (tick & 32) centered(108, "Press A to dive", 62);
+        if (best) { centered(122, "Deepest so far", 11); number(154, 133, best, 15); }
+        show();
+        hull = 3; hurt = 0;
+    }
+}
+
+void play() {
+    reset();
+    while (hull > 0 && air > 0) {
+        tick++;
+        steer();
+        sink(1 + (scroll > 2600 && (tick & 1)) + (scroll > 7000 && (tick & 1)));
+        move_things();
+        air -= 2;
+        if (hurt) hurt--;
+        draw_water();
+        draw_things();
+        if (!(hurt & 4)) art(x >> 4, y >> 4, sub_art, 22, sub_colors, facing);
+        draw_status();
+        show();
+    }
+    int depth = scroll / 12;
+    if (depth > best) best = depth;
+    for (int i = 0; i < 150; i++) {
+        tick++;
+        if (i < 40 && (i & 7) == 0) burst((x >> 4) + 11, (y >> 4) + 6);
+        move_things();
+        draw_water();
+        draw_things();
+        draw_status();
+        big_text(77, 80, hull > 0 ? "NO AIR" : "CRUSHED", 4, 15);
+        centered(120, "You reached", 12);
+        big_text(146, 134, number_text(depth), 2, 62);
+        show();
+    }
+}
+
+int main() {
+    seed(20240607);
+    while (1) {
+        title();
+        seed(time());
+        play();
+    }
+    return 0;
+}

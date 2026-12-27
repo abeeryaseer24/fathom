@@ -1,0 +1,88 @@
+// Solid: a turning gem drawn from triangles, with nothing but adds and shifts underneath.
+// Arrows change the spin, A changes the shape.
+
+struct Shape { int points; int faces; const char* at; const char* face; };
+
+// Corner positions, as distances from the middle plus 100.
+const char gem_at[] = { 100,152,184, 100,48,184, 100,152,16, 100,48,16, 152,184,100, 48,184,100, 152,16,100, 48,16,100, 184,100,152, 184,100,48, 16,100,152, 16,100,48 };
+const char gem_face[] = { 0,8,4, 0,4,5, 0,5,10, 0,10,1, 0,1,8, 1,6,8, 8,6,9, 8,9,4, 4,9,2, 4,2,5, 5,2,11, 5,11,10, 10,11,7, 10,7,1, 1,7,6, 3,9,6, 3,2,9, 3,11,2, 3,7,11, 3,6,7 };
+const char cube_at[] = { 40,40,40, 160,40,40, 160,160,40, 40,160,40, 40,40,160, 160,40,160, 160,160,160, 40,160,160 };
+const char cube_face[] = { 0,2,1, 0,3,2, 4,5,6, 4,6,7, 0,1,5, 0,5,4, 3,6,2, 3,7,6, 1,2,6, 1,6,5, 0,7,3, 0,4,7 };
+const char kite_at[] = { 190,100,100, 10,100,100, 100,195,100, 100,5,100, 100,100,190, 100,100,10 };
+const char kite_face[] = { 0,2,4, 2,1,4, 1,3,4, 3,0,4, 2,0,5, 1,2,5, 3,1,5, 0,3,5 };
+
+struct Shape shapes[3] = { { 12, 20, gem_at, gem_face }, { 8, 12, cube_at, cube_face }, { 6, 8, kite_at, kite_face } };
+const char ramps[3] = { 12, 7, 3 };
+
+int px[12]; int py[12]; int pz[12];     // turned corners
+int sx[12]; int sy[12];                 // where they land on the screen
+
+void turn(struct Shape* s, int a, int b) {
+    int sa = sin(a), ca = cos(a), sb = sin(b), cb = cos(b);
+    const char* p = s->at;
+    for (int i = 0; i < s->points; i++) {
+        int x = p[0] - 100, y = p[1] - 100, z = p[2] - 100;
+        p += 3;
+        int x2 = (x * ca + z * sa) >> 8;
+        int z2 = (z * ca - x * sa) >> 8;
+        int y2 = (y * cb - z2 * sb) >> 8;
+        int z3 = (z2 * cb + y * sb) >> 8;
+        px[i] = x2; py[i] = y2; pz[i] = z3;
+        int far = 320 - z3;                                 // things further away look smaller
+        sx[i] = 160 + x2 * 300 / far;
+        sy[i] = 112 - y2 * 300 / far;
+    }
+}
+
+void draw(struct Shape* s, int ramp) {
+    const char* f = s->face;
+    for (int i = 0; i < s->faces; i++) {
+        int a = f[0], b = f[1], c = f[2];
+        f += 3;
+        // Which way does it wind on the screen? Only the front is worth drawing.
+        int area = (sx[b] - sx[a]) * (sy[c] - sy[a]) - (sx[c] - sx[a]) * (sy[b] - sy[a]);
+        if (area >= 0) continue;
+        // Light comes over your left shoulder: use the middle of the face as its direction.
+        int light = -(px[a] + px[b] + px[c]) + 2 * (py[a] + py[b] + py[c]) + 2 * (pz[a] + pz[b] + pz[c]);
+        int shade = clamp(5 + (light >> 7), 3, 14);
+        triangle(sx[a], sy[a], sx[b], sy[b], sx[c], sy[c], ramp * 16 + shade);
+        line(sx[a], sy[a], sx[b], sy[b], ramp * 16 + min(shade + 2, 15));
+        line(sx[b], sy[b], sx[c], sy[c], ramp * 16 + min(shade + 2, 15));
+    }
+}
+
+void backdrop() {
+    for (int i = 0; i < 16; i++) set_color(240 + i, ((22 + i * 3) << 16) | ((26 + i * 4) << 8) | (44 + i * 5));
+}
+
+int main() {
+    int a = 20, b = 30, da = 2, db = 1, which = 0, held = 0;
+    backdrop();
+    while (1) {
+        char* row = screen;
+        for (int y = 0; y < 240; y++) {                     // a wall that meets a floor
+            int c = y < 176 ? 240 + (y + (y & 1) * 8) / 20 : 253 - (y - 176 + (y & 1) * 4) / 8;
+            fill_bytes(row, c, 320);
+            row += 320;
+        }
+        for (int r = 0; r < 9; r++) hline(160 - 70 + r * r / 2, 200 + r, 140 - r * r, 242);
+        for (int r = 1; r < 9; r++) hline(160 - 70 + r * r / 2, 200 - r, 140 - r * r, 242);
+        turn(&shapes[which], a, b);
+        draw(&shapes[which], ramps[which]);
+        text(8, 226, "Arrows spin   A changes shape", 11);
+        show();
+
+        a += da;
+        b += db;
+        int k = buttons();
+        if ((k & A) && !held) which = (which + 1) % 3;
+        if ((frame() & 3) == 0) {
+            if (k & LEFT) da = max(da - 1, -8);
+            if (k & RIGHT) da = min(da + 1, 8);
+            if (k & UP) db = max(db - 1, -8);
+            if (k & DOWN) db = min(db + 1, 8);
+        }
+        held = k & A;
+    }
+    return 0;
+}

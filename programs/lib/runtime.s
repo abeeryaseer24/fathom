@@ -126,25 +126,29 @@ fw_tail:
 fw_done:
     ret
 
-fill_bytes:                 # fill_bytes(address, colour, how many): bytes up to a word edge, then whole words
-    andi a1, a1, 255
-    li a3, 8
-    bltu a2, a3, fb_last
-fb_head:
-    andi a3, a0, 3
-    beqz a3, fb_words
-    sb a1, 0(a0)
-    addi a0, a0, 1
-    addi a2, a2, -1
-    j fb_head
-fb_words:
+fill_bytes:                 # fill_bytes(address, colour, how many)
+    andi a1, a1, 255        # copy the colour into all four bytes of a word
     slli a3, a1, 8
     or a1, a1, a3
     slli a3, a1, 16
     or a1, a1, a3
-    li a3, 32
-fb_eight:
-    bltu a2, a3, fb_one
+    li a3, 4
+    bltu a2, a3, fb_few
+    andi a3, a0, 1          # step to a word edge: one byte, then one half word
+    beqz a3, fb_half
+    sb a1, 0(a0)
+    addi a0, a0, 1
+    addi a2, a2, -1
+fb_half:
+    andi a3, a0, 2
+    beqz a3, fb_words
+    sh a1, 0(a0)
+    addi a0, a0, 2
+    addi a2, a2, -2
+fb_words:
+    addi a2, a2, -32
+    bltz a2, fb_rest
+fb_eight:                   # 32 bytes at a time
     sw a1, 0(a0)
     sw a1, 4(a0)
     sw a1, 8(a0)
@@ -155,22 +159,43 @@ fb_eight:
     sw a1, 28(a0)
     addi a0, a0, 32
     addi a2, a2, -32
-    j fb_eight
-fb_one:
-    li a3, 4
-    bltu a2, a3, fb_last
+    bgez a2, fb_eight
+fb_rest:                    # what is left is 0 to 31 bytes: one test per binary digit
+    andi a3, a2, 16
+    beqz a3, fb_8
+    sw a1, 0(a0)
+    sw a1, 4(a0)
+    sw a1, 8(a0)
+    sw a1, 12(a0)
+    addi a0, a0, 16
+fb_8:
+    andi a3, a2, 8
+    beqz a3, fb_4
+    sw a1, 0(a0)
+    sw a1, 4(a0)
+    addi a0, a0, 8
+fb_4:
+    andi a3, a2, 4
+    beqz a3, fb_2
     sw a1, 0(a0)
     addi a0, a0, 4
-    addi a2, a2, -4
-    j fb_one
-fb_last:
-    beqz a2, fb_done
+fb_2:
+    andi a3, a2, 2
+    beqz a3, fb_1
+    sh a1, 0(a0)
+    addi a0, a0, 2
+fb_1:
+    andi a3, a2, 1
+    beqz a3, fb_done
+    sb a1, 0(a0)
+fb_done:
+    ret
+fb_few:                     # fewer than four: one by one
+    blez a2, fb_done
     sb a1, 0(a0)
     addi a0, a0, 1
     addi a2, a2, -1
-    j fb_last
-fb_done:
-    ret
+    j fb_few
 
     .align 2
 __crash:                    # anything the processor refuses to do ends up here

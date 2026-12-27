@@ -47,6 +47,8 @@ pub fn lex(src: &str, file: u32) -> Res<Vec<Tok>> {
             if c == b'"' { T::Str(b) } else if b.len() == 1 { T::Num(b[0] as i64, false) } else { return err("a character in ' ' must be exactly one letter"); }
         } else if let Some(p) = PUNCT.iter().find(|p| s[i..].starts_with(p.as_bytes())) { i += p.len(); T::P(p) }
         else { return err(&format!("`{}` does not belong here", src[i..].chars().next().unwrap_or('?'))); };
+        // Texts written side by side join into one, which keeps pixel art readable.
+        if let (T::Str(b), Some(Tok { t: T::Str(a), .. })) = (&t, out.last_mut()) { a.extend(b); continue; }
         out.push(Tok { t, pos });
     }
     out.push(Tok { t: T::End, pos });
