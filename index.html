@@ -7,8 +7,8 @@
 <title>Fathom: one computer, from game to transistor</title>
 <meta name="description" content="Play a game, then zoom down through its program, its instructions and its processor to the transistors switching underneath.">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path fill='%2313242e' d='M0 0h16v16H0z'/><path fill='%23fff' d='M4 3h8v2H6v2h4v2H6v4H4z'/></svg>">
-  <script type="module" crossorigin src="./assets/index-BOMsf5Q-.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-3HGE7HQ5.css">
+  <script type="module" crossorigin src="./assets/index-CU9mmyl_.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-DAW6ZaTI.css">
 </head>
 <body>
 <canvas id="view" tabindex="0" aria-label="The computer. Scroll to go deeper, drag to move, arrow keys play the game."></canvas>
@@ -21,13 +21,14 @@
   <nav id="ruler" aria-label="Depth"><div class="line"></div><div class="lead"></div><ol></ol></nav>
   <button id="mini" hidden aria-label="Back up to the game"><canvas width="320" height="240"></canvas></button>
   <div id="foot">
-    <section id="note"><h1></h1><p></p><button id="dive" hidden></button><button id="wavebtn" hidden>Show voltages</button></section>
+    <section id="note"><div class="bar" hidden></div><h1></h1><p></p><p id="real"><strong>In your PC,</strong> </p><div id="tourkeys" hidden><button id="tnext"></button><button id="tback">Back</button><button id="tend" class="x">Leave</button></div><button id="tourgo" hidden>Show me how it works</button><button id="dive" hidden></button><button id="wavebtn" hidden>Show voltages</button></section>
     <section id="drive" aria-label="Clock">
       <div class="keys"><button id="back"></button><button id="run"></button><button id="step"></button></div>
       <div class="speed"><label for="speed">Clock</label><output id="hz" for="speed"></output><button id="auto" hidden>Match depth</button><input id="speed" type="range" min="0" max="1000" aria-label="Clock speed"></div>
     </section>
   </div>
 </div>
+<nav id="parts" hidden aria-label="Parts of this program"><h2>Parts of this program</h2><button id="unhold" hidden>Back to the running line</button><ol></ol></nav>
 <section id="cell" hidden><header><h2></h2><button class="x">Close</button></header><canvas></canvas><p></p></section>
 <div id="pad" hidden><div class="dirs"><button data-b="4" aria-label="Up"></button><button data-b="1" aria-label="Left"></button><button data-b="2" aria-label="Right"></button><button data-b="8" aria-label="Down"></button></div><button class="start" data-b="64">Start</button><button class="a" data-b="16">A</button></div>
 <aside id="side" hidden aria-label="Panel"><header><h2></h2><button class="x">Close</button></header><div class="body"></div></aside>

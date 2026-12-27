@@ -65,6 +65,7 @@ int gap, middle, drift, bend;
 int hull, air, pearls, hurt, reload, best;
 int tick;
 
+// Make the water darker the deeper you are.
 void depth_colors() {
     // Water goes from teal, through blue, to almost black as you sink.
     int d = scroll >> 5;
@@ -78,10 +79,12 @@ void depth_colors() {
     int warm = clamp(d >> 2, 0, 40);
     for (int i = 0; i < 8; i++) {
         int k = 2 + i;
-        set_color(WALL + 8 + i, (((30 + warm) * k >> 2) << 16) | (((44 - (warm >> 1)) * k >> 2) << 8) | (52 * k >> 2));
+        int red = (30 + warm) * k >> 2, green = (44 - (warm >> 1)) * k >> 2;
+        set_color(WALL + 8 + i, (red << 16) | (green << 8) | (52 * k >> 2));
     }
 }
 
+// Put a new pearl, mine, jellyfish or bubble in a free place.
 void add_thing(int kind, int px, int py) {
     for (int i = 0; i < THINGS; i++)
         if (things[i].kind == NOTHING) {
@@ -93,6 +96,7 @@ void add_thing(int kind, int px, int py) {
         }
 }
 
+// Invent the next row of canyon below the screen.
 void make_row() {
     made++;
     if ((made & 15) == 0) {
@@ -119,6 +123,7 @@ void make_row() {
     }
 }
 
+// Start one tiny bubble.
 void spark(int px, int py) {
     struct Dot* d = &dots[random(DOTS)];
     d->x = px * 16;
@@ -126,8 +131,12 @@ void spark(int px, int py) {
     d->life = 20 + random(30);
 }
 
-void burst(int px, int py) { for (int i = 0; i < 8; i++) spark(px + random(13) - 6, py + random(13) - 6); }
+// Start eight tiny bubbles at once.
+void burst(int px, int py) {
+    for (int i = 0; i < 8; i++) spark(px + random(13) - 6, py + random(13) - 6);
+}
 
+// Draw a small picture, one dot at a time. The submarine is drawn here.
 void art(int px, int py, const char* rows, int w, const char* colors, int flip) {
     int step = flip ? -1 : 1, start = flip ? px + w - 1 : px;
     for (; *rows; py++) {
@@ -140,6 +149,7 @@ void art(int px, int py, const char* rows, int w, const char* colors, int flip) 
     }
 }
 
+// Paint the rock, the water and the light of the headlamp.
 void draw_water() {
     int lamp_x = (x >> 4) + (facing ? 2 : 20);
     int lamp_y = (y >> 4) + 8;
@@ -163,7 +173,8 @@ void draw_water() {
 
         int below = sy - lamp_y;
         if (below > 0 && below < 100) {                     // the headlamp
-            int a = max(lamp_x - (below >> 1) - 3, l + 2), b = min(lamp_x + (below >> 1) + 3, r - 2);
+            int a = max(lamp_x - (below >> 1) - 3, l + 2);
+            int b = min(lamp_x + (below >> 1) + 3, r - 2);
             int glow = below < 40 ? 2 : 1;
             if (b > a) fill_bytes(row + a, min(shade + glow, WALL + 7), b - a);
         }
@@ -171,6 +182,7 @@ void draw_water() {
     }
 }
 
+// Draw every pearl, mine, jellyfish, bubble and flare.
 void draw_things() {
     for (int i = 0; i < THINGS; i++) {
         struct Thing* t = &things[i];
@@ -188,14 +200,27 @@ void draw_things() {
                 line(px - 5 + j * 3, py + 3, px - 5 + j * 3 + wave, py + 9 + (j & 1) * 3, 198);
             }
         }
-        if (k == BUBBLE) { circle(px, py, 7, 125); circle(px, py, 6, 122); rect(px - 3, py - 4, 2, 2, 127); }
-        if (k == FLARE) { disc(px, py, 2, 62); pixel(px, py - 4, 45); pixel(px + (tick & 1), py - 6, 43); }
-        if (k == BLAST) { circle(px, py, 20 - t->phase, 45); disc(px, py, t->phase >> 1, 61); }
+        if (k == BUBBLE) {
+            circle(px, py, 7, 125);
+            circle(px, py, 6, 122);
+            rect(px - 3, py - 4, 2, 2, 127);
+        }
+        if (k == FLARE) {
+            disc(px, py, 2, 62);
+            pixel(px, py - 4, 45);
+            pixel(px + (tick & 1), py - 6, 43);
+        }
+        if (k == BLAST) {
+            circle(px, py, 20 - t->phase, 45);
+            disc(px, py, t->phase >> 1, 61);
+        }
     }
     for (int i = 0; i < DOTS; i++)
-        if (dots[i].life > 0) pixel(dots[i].x >> 4, dots[i].y >> 4, 124 - (dots[i].life < 10) * 3);
+        if (dots[i].life > 0)
+            pixel(dots[i].x >> 4, dots[i].y >> 4, 124 - (dots[i].life < 10) * 3);
 }
 
+// Write the depth, pearls, air and hull at the top.
 void draw_status() {
     rect(0, 0, WIDTH, 13, WALL + 8);
     text(6, 3, "DEPTH", 12);
@@ -208,6 +233,7 @@ void draw_status() {
     for (int i = 0; i < 3; i++) rect(268 + i * 14, 4, 10, 5, i < hull ? 58 : WALL + 10);
 }
 
+// Lose one piece of hull.
 void damage(int px, int py) {
     if (hurt) return;
     hull--;
@@ -215,6 +241,7 @@ void damage(int px, int py) {
     burst(px, py);
 }
 
+// Move everything, and check what the submarine touches.
 void move_things() {
     int cx = (x >> 4) + 11, cy = (y >> 4) + 6 + scroll;
     for (int i = 0; i < THINGS; i++) {
@@ -222,15 +249,23 @@ void move_things() {
         int k = t->kind;
         if (k == NOTHING) continue;
         if (t->y < scroll - 20) { t->kind = NOTHING; continue; }
-        if (k == JELLY) { t->x += sin(tick + t->phase) >> 7; if ((tick & 3) == 0) t->y--; }
+        if (k == JELLY) {
+            t->x += sin(tick + t->phase) >> 7;
+            if ((tick & 3) == 0) t->y--;
+        }
         if (k == BUBBLE) t->x += sin(tick * 3 + t->phase) >> 7;
         if (k == BLAST) { if (--t->phase <= 0) t->kind = NOTHING; continue; }
         if (k == FLARE) {
             t->y += 5;
-            if (t->y > scroll + 236 || t->x < left[t->y & 255] || t->x > right[t->y & 255]) { t->kind = NOTHING; continue; }
+            int row = t->y & 255;
+            if (t->y > scroll + 236 || t->x < left[row] || t->x > right[row]) {
+                t->kind = NOTHING;
+                continue;
+            }
             for (int j = 0; j < THINGS; j++) {
                 struct Thing* o = &things[j];
-                if ((o->kind == MINE || o->kind == JELLY) && abs(o->x - t->x) < 10 && abs(o->y - t->y) < 10) {
+                if (o->kind != MINE && o->kind != JELLY) continue;
+                if (abs(o->x - t->x) < 10 && abs(o->y - t->y) < 10) {
                     o->kind = BLAST;
                     o->phase = 18;
                     t->kind = NOTHING;
@@ -240,15 +275,27 @@ void move_things() {
             continue;
         }
         if (abs(t->x - cx) < 14 && abs(t->y - cy) < 11) {
-            if (k == PEARL) { pearls++; t->kind = NOTHING; burst(t->x, t->y - scroll); }
-            if (k == BUBBLE) { air = min(air + 1800, 4095); t->kind = NOTHING; burst(t->x, t->y - scroll); }
-            if (k == MINE || k == JELLY) { damage(t->x, t->y - scroll); t->kind = BLAST; t->phase = 18; }
+            if (k == MINE || k == JELLY) {
+                damage(t->x, t->y - scroll);
+                t->kind = BLAST;
+                t->phase = 18;
+                continue;
+            }
+            if (k == PEARL) pearls++;
+            if (k == BUBBLE) air = min(air + 1800, 4095);
+            t->kind = NOTHING;
+            burst(t->x, t->y - scroll);
         }
     }
     for (int i = 0; i < DOTS; i++)
-        if (dots[i].life > 0) { dots[i].life--; dots[i].y -= 14; dots[i].x += random(9) - 4; }
+        if (dots[i].life > 0) {
+            dots[i].life--;
+            dots[i].y -= 14;
+            dots[i].x += random(9) - 4;
+        }
 }
 
+// Read the buttons and move the submarine.
 void steer() {
     int b = buttons();
     if (b & LEFT) { vx -= 3; facing = 1; }
@@ -260,14 +307,26 @@ void steer() {
     x += vx;
     y = clamp(y + vy, 18 * 16, 190 * 16);
     if (reload) reload--;
-    if ((b & A) && !reload) { add_thing(FLARE, (x >> 4) + 11, scroll + (y >> 4) + 14); reload = 22; }
+    if ((b & A) && !reload) {
+        add_thing(FLARE, (x >> 4) + 11, scroll + (y >> 4) + 14);
+        reload = 22;
+    }
 
     int px = x >> 4, row = scroll + (y >> 4) + 6;
-    if (px + 2 < left[row & 255]) { x = (left[row & 255] - 1) * 16; vx = 24; damage(px, y >> 4); }
-    if (px + 20 > right[row & 255]) { x = (right[row & 255] - 21) * 16; vx = -24; damage(px + 20, y >> 4); }
+    if (px + 2 < left[row & 255]) {
+        x = (left[row & 255] - 1) * 16;
+        vx = 24;
+        damage(px, y >> 4);
+    }
+    if (px + 20 > right[row & 255]) {
+        x = (right[row & 255] - 21) * 16;
+        vx = -24;
+        damage(px + 20, y >> 4);
+    }
     if ((tick & 7) == 0) spark(px + (facing ? 22 : 0), (y >> 4) + 6);
 }
 
+// Get ready for a new dive.
 void reset() {
     for (int i = 0; i < THINGS; i++) things[i].kind = NOTHING;
     for (int i = 0; i < DOTS; i++) dots[i].life = 0;
@@ -278,6 +337,7 @@ void reset() {
     depth_colors();
 }
 
+// Scroll the canyon up, so the submarine goes down.
 void sink(int speed) {
     scroll += speed;
     far_shift = scroll >> 2;
@@ -285,8 +345,12 @@ void sink(int speed) {
     if ((scroll & 63) < speed) depth_colors();
 }
 
-void centered(int py, const char* s, int color) { text((WIDTH - text_width(s)) / 2, py, s, color); }
+// Write a line of text in the middle.
+void centered(int py, const char* s, int color) {
+    text((WIDTH - text_width(s)) / 2, py, s, color);
+}
 
+// Show the title until A or Start is pressed.
 void title() {
     reset();
     while (!pressed(A) && !pressed(START)) {
@@ -309,6 +373,7 @@ void title() {
     }
 }
 
+// One whole dive, from the surface to the end.
 void play() {
     reset();
     while (hull > 0 && air > 0) {
@@ -340,6 +405,7 @@ void play() {
     }
 }
 
+// The program starts here: title, dive, and again.
 int main() {
     seed(20240607);
     while (1) {
