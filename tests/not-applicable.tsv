@@ -1,0 +1,13 @@
+rv32ui-ma_data	needs misaligned loads and stores to work in hardware; Plumb traps on them, which the manual allows
+rv32mi-breakpoint	needs the optional debug trigger registers
+rv32mi-instret_overflow	needs the optional 64-bit instruction counter
+rv32mi-pmpaddr	needs optional physical memory protection
+rv32mi-zicntr	needs the optional cycle and instruction counters
+arch-privilege-misalign-beq-01	official answer was recorded on a core with compressed instructions, where this jump is legal
+arch-privilege-misalign-bge-01	same: answer recorded with compressed instructions
+arch-privilege-misalign-bgeu-01	same: answer recorded with compressed instructions
+arch-privilege-misalign-blt-01	same: answer recorded with compressed instructions
+arch-privilege-misalign-bltu-01	same: answer recorded with compressed instructions
+arch-privilege-misalign-bne-01	same: answer recorded with compressed instructions
+arch-privilege-misalign-jal-01	same: answer recorded with compressed instructions
+arch-privilege-misalign2-jalr-01	same: answer recorded with compressed instructions

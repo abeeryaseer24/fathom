@@ -1,0 +1,100 @@
+# Every logic cell on the Plumb chip, as transistors.
+# cell NAME inputs > output = function
+# Then one line per column of the layout, left to right:
+#   PMOS gate, PMOS left, PMOS right | NMOS gate, NMOS left, NMOS right
+# Neighbouring columns share a diffusion region when the nodes match.
+cell INV A > Y = !A
+A VDD Y | A GND Y
+cell BUF A > Y = A
+A VDD n1 | A GND n1
+n1 Y VDD | n1 Y GND
+cell NAND2 A B > Y = !(A&B)
+A VDD Y | A GND n1
+B Y VDD | B n1 Y
+cell NAND3 A B C > Y = !(A&B&C)
+A VDD Y | A GND n1
+B Y VDD | B n1 n2
+C VDD Y | C n2 Y
+cell NAND4 A B C D > Y = !(A&B&C&D)
+A VDD Y | A GND n1
+B Y VDD | B n1 n2
+C VDD Y | C n2 n3
+D Y VDD | D n3 Y
+cell NOR2 A B > Y = !(A|B)
+A VDD p1 | A GND Y
+B p1 Y | B Y GND
+cell NOR3 A B C > Y = !(A|B|C)
+A VDD p1 | A GND Y
+B p1 p2 | B Y GND
+C p2 Y | C GND Y
+cell AOI21 A B C > Y = !((A&B)|C)
+A p1 VDD | A GND n1
+B VDD p1 | B n1 Y
+C p1 Y | C Y GND
+cell OAI21 A B C > Y = !((A|B)&C)
+A VDD p1 | A n1 GND
+B p1 Y | B GND n1
+C Y VDD | C n1 Y
+cell AOI22 A B C D > Y = !((A&B)|(C&D))
+A p1 VDD | A GND n1
+B VDD p1 | B n1 Y
+C p1 Y | C Y n2
+D Y p1 | D n2 GND
+cell OAI22 A B C D > Y = !((A|B)&(C|D))
+A VDD p1 | A n1 GND
+B p1 Y | B GND n1
+C Y p2 | C n1 Y
+D p2 VDD | D Y n1
+cell XOR2 A B > Y = A^B
+A an VDD | A an GND
+B VDD bn | B GND bn
+A p1 VDD | A GND n1
+B VDD p1 | B n1 Y
+an p1 Y | an Y n2
+bn Y p1 | bn n2 GND
+cell XNOR2 A B > Y = !(A^B)
+A an VDD | A an GND
+B VDD bn | B GND bn
+A p1 VDD | A GND n1
+bn VDD p1 | bn n1 Y
+an p1 Y | an Y n2
+B Y p1 | B n2 GND
+cell MUX2 A B S > Y = (S&B)|(!S&A)
+S sn VDD | S sn GND
+S p1 VDD | S GND n1
+B VDD p1 | B n1 yn
+sn p1 yn | sn yn n2
+A yn p1 | A n2 GND
+yn VDD Y | yn GND Y
+# Flip-flops: two transmission-gate latches, one open while the clock is low,
+# the other while it is high. CK is the clock.
+ff DFF D > Q
+CK cn VDD | CK cn GND
+cn VDD cp | cn GND cp
+D dn VDD | D dn GND
+cp dn m | cn dn m
+cn m p1 | cp m n1
+mb p1 VDD | mb n1 GND
+m VDD mb | m GND mb
+cn mb s | cp mb s
+cp s p2 | cn s n2
+sb p2 VDD | sb n2 GND
+s VDD sb | s GND sb
+sb VDD Q | sb GND Q
+ff DFFE D E > Q
+CK cn VDD | CK cn GND
+cn VDD cp | cn GND cp
+E VDD en | E GND en
+E p3 VDD | E GND n3
+D VDD p3 | D n3 dn
+en p3 dn | en dn n4
+Q dn p3 | Q n4 GND
+cp dn m | cn dn m
+cn m p1 | cp m n1
+mb p1 VDD | mb n1 GND
+m VDD mb | m GND mb
+cn mb s | cp mb s
+cp s p2 | cn s n2
+sb p2 VDD | sb n2 GND
+s VDD sb | s GND sb
+sb VDD Q | sb GND Q

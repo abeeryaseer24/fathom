@@ -1,0 +1,27 @@
+# Verilog -> our own transistor-level cells. Hierarchy is kept while mapping so
+# every gate still belongs to the block that needed it.
+read_verilog -lib build/cells.v
+read_verilog rtl/fetch.v rtl/if_id.v rtl/decoder.v rtl/regfile.v rtl/hazard.v rtl/id_ex.v rtl/forward.v rtl/alu.v rtl/branch.v rtl/store_align.v rtl/csr.v rtl/ex_mem.v rtl/load_align.v rtl/mem_wb.v rtl/io.v rtl/plumb.v
+hierarchy -check -top plumb
+proc
+opt -full
+wreduce
+opt_hier
+opt -full
+alumacc
+techmap
+opt -full
+opt_hier
+opt -full
+dfflegalize -cell $_DFF_P_ 01 -cell $_DFFE_PP_ 01
+opt_expr
+opt_clean
+techmap -map synth/ff_map.v
+abc -liberty build/cells.lib
+opt_clean
+flatten -noscopeinfo
+opt_clean
+check -assert
+stat -liberty build/cells.lib
+write_json build/plumb.json
+write_verilog -noattr build/plumb_gates.v

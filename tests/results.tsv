@@ -1,0 +1,163 @@
+test	result
+rv32ui-add	pass
+rv32ui-addi	pass
+rv32ui-and	pass
+rv32ui-andi	pass
+rv32ui-auipc	pass
+rv32ui-beq	pass
+rv32ui-bge	pass
+rv32ui-bgeu	pass
+rv32ui-blt	pass
+rv32ui-bltu	pass
+rv32ui-bne	pass
+rv32ui-fence	pass
+rv32ui-fence_i	pass
+rv32ui-jal	pass
+rv32ui-jalr	pass
+rv32ui-lb	pass
+rv32ui-lbu	pass
+rv32ui-ld_st	pass
+rv32ui-lh	pass
+rv32ui-lhu	pass
+rv32ui-lui	pass
+rv32ui-lw	pass
+rv32ui-ma_data	not applicable: needs misaligned loads and stores to work in hardware; Plumb traps on them, which the manual allows
+rv32ui-or	pass
+rv32ui-ori	pass
+rv32ui-sb	pass
+rv32ui-sh	pass
+rv32ui-simple	pass
+rv32ui-sll	pass
+rv32ui-slli	pass
+rv32ui-slt	pass
+rv32ui-slti	pass
+rv32ui-sltiu	pass
+rv32ui-sltu	pass
+rv32ui-sra	pass
+rv32ui-srai	pass
+rv32ui-srl	pass
+rv32ui-srli	pass
+rv32ui-st_ld	pass
+rv32ui-sub	pass
+rv32ui-sw	pass
+rv32ui-xor	pass
+rv32ui-xori	pass
+rv32mi-breakpoint	not applicable: needs the optional debug trigger registers
+rv32mi-csr	pass
+rv32mi-illegal	pass
+rv32mi-instret_overflow	not applicable: needs the optional 64-bit instruction counter
+rv32mi-lh-misaligned	pass
+rv32mi-lw-misaligned	pass
+rv32mi-ma_addr	pass
+rv32mi-ma_fetch	pass
+rv32mi-mcsr	pass
+rv32mi-pmpaddr	not applicable: needs optional physical memory protection
+rv32mi-sbreak	pass
+rv32mi-scall	pass
+rv32mi-sh-misaligned	pass
+rv32mi-shamt	pass
+rv32mi-sw-misaligned	pass
+rv32mi-zicntr	not applicable: needs the optional cycle and instruction counters
+arch-I-add-01	pass
+arch-I-addi-01	pass
+arch-I-and-01	pass
+arch-I-andi-01	pass
+arch-I-auipc-01	pass
+arch-I-beq-01	pass
+arch-I-bge-01	pass
+arch-I-bgeu-01	pass
+arch-I-blt-01	pass
+arch-I-bltu-01	pass
+arch-I-bne-01	pass
+arch-I-fence-01	pass
+arch-I-jal-01	pass
+arch-I-jalr-01	pass
+arch-I-lb-align-01	pass
+arch-I-lbu-align-01	pass
+arch-I-lh-align-01	pass
+arch-I-lhu-align-01	pass
+arch-I-lui-01	pass
+arch-I-lw-align-01	pass
+arch-I-or-01	pass
+arch-I-ori-01	pass
+arch-I-sb-align-01	pass
+arch-I-sh-align-01	pass
+arch-I-sll-01	pass
+arch-I-slli-01	pass
+arch-I-slt-01	pass
+arch-I-slti-01	pass
+arch-I-sltiu-01	pass
+arch-I-sltu-01	pass
+arch-I-sra-01	pass
+arch-I-srai-01	pass
+arch-I-srl-01	pass
+arch-I-srli-01	pass
+arch-I-sub-01	pass
+arch-I-sw-align-01	pass
+arch-I-xor-01	pass
+arch-I-xori-01	pass
+arch-privilege-ebreak	pass
+arch-privilege-ecall	pass
+arch-privilege-misalign-beq-01	not applicable: official answer was recorded on a core with compressed instructions, where this jump is legal
+arch-privilege-misalign-bge-01	not applicable: same: answer recorded with compressed instructions
+arch-privilege-misalign-bgeu-01	not applicable: same: answer recorded with compressed instructions
+arch-privilege-misalign-blt-01	not applicable: same: answer recorded with compressed instructions
+arch-privilege-misalign-bltu-01	not applicable: same: answer recorded with compressed instructions
+arch-privilege-misalign-bne-01	not applicable: same: answer recorded with compressed instructions
+arch-privilege-misalign-jal-01	not applicable: same: answer recorded with compressed instructions
+arch-privilege-misalign-lh-01	pass
+arch-privilege-misalign-lhu-01	pass
+arch-privilege-misalign-lw-01	pass
+arch-privilege-misalign-sh-01	pass
+arch-privilege-misalign-sw-01	pass
+arch-privilege-misalign1-jalr-01	pass
+arch-privilege-misalign2-jalr-01	not applicable: same: answer recorded with compressed instructions
+arch-Zifencei-Fencei	pass
+random programs	1500 pass, 0 fail; 4524041 cycles, 3333513 instructions; compared every cycle: Verilog, fast, gates
+random count add	25813
+random count addi	360278
+random count and	51803
+random count andi	42752
+random count auipc	144588
+random count beq	38021
+random count bge	33630
+random count bgeu	33680
+random count blt	142361
+random count bltu	34099
+random count bne	33332
+random count csrrc	2105
+random count csrrci	2364
+random count csrrs	202642
+random count csrrsi	2351
+random count csrrw	93334
+random count csrrwi	1954
+random count fence	17338
+random count fence.i	34022
+random count jal	68699
+random count jalr	54321
+random count lb	49323
+random count lbu	48861
+random count lh	47312
+random count lhu	47326
+random count lui	161134
+random count lw	320767
+random count mret	115563
+random count or	52188
+random count ori	44402
+random count sb	99693
+random count sh	95558
+random count sll	51965
+random count slli	42399
+random count slt	52969
+random count slti	42265
+random count sltiu	42899
+random count sltu	52039
+random count sra	25696
+random count srai	21385
+random count srl	26144
+random count srli	21465
+random count sub	26623
+random count sw	314507
+random count wfi	17038
+random count xor	51278
+random count xori	43227
