@@ -5,3 +5,6 @@ third_party/
 web/dist/
 *.log
 tools/.*.cjs
+*.kicad_prl
+*-backups/
+fp-info-cache

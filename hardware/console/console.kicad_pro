@@ -1,0 +1,34 @@
+{
+  "meta": {
+    "filename": "console.kicad_pro",
+    "version": 3
+  },
+  "schematic": {},
+  "board": {},
+  "sheets": [
+    [
+      "849249f0-46a0-5f01-8e24-2aac038a8c13",
+      "Root"
+    ],
+    [
+      "9cd64bca-3d60-5494-8b79-9073f27c7448",
+      "FPGA"
+    ],
+    [
+      "c43ab5e2-464a-57ca-843d-59e626d53738",
+      "Memory"
+    ],
+    [
+      "e2434371-c3e0-5322-804c-1e5417691471",
+      "Screen"
+    ],
+    [
+      "6101b80b-62d4-52e0-8a04-292a87a4947d",
+      "Buttons and speaker (yours)"
+    ],
+    [
+      "890b2ff0-6a0c-5d34-846d-45cd2337edbc",
+      "Power (yours)"
+    ]
+  ]
+}
