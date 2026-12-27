@@ -21,6 +21,6 @@ export function drawWaves(app, W, M, box) {
     for (let i = 0; i < shown; i++) { const v = app.wave.v[i * app.wave.nodes + n]; i ? g.lineTo(x(i), y(v)) : g.moveTo(x(i), y(v)); } g.stroke();
     ends.push([y(app.wave.v[(shown - 1) * app.wave.nodes + n]), k.nodes[n] + (out ? ' (out)' : ''), g.fillStyle]);
   });
-  ends.sort((a, b) => a[0] - b[0]); let low = -99; for (const e of ends) { low = Math.max(e[0] + 4, low + 13); g.fillStyle = e[2]; g.fillText(e[1], w - R + 6, low); }
+  ends.sort((a, b) => a[0] - b[0]); let low = -99; for (const [i, e] of ends.entries()) { low = Math.max(Math.min(e[0] + 4, h - 6 - 13 * (ends.length - 1 - i)), low + 13); g.fillStyle = e[2]; g.fillText(e[1], w - R + 6, low); }
   g.fillStyle = '#4f6673'; g.fillText('time', L, h - 5);
 }

@@ -49,7 +49,7 @@ export class World {
   boxes(k, max, o) { const b = new Boxes(max, o); this.g[k].add(b.mesh); return b; }
 
   // ---------------------------------------------------------------- camera
-  size(i) { const slim = this.aspect < 0.85; return slim && i < 4 ? [[344, 330], [25, 25], [31, 16], [this.M.chip.width + 3, this.M.chip.height + 33]][i] : [[372, 366], [48, 27], [32.5, 16], [this.M.chip.width + 9, this.M.chip.height + 33], [7, 6.6], [1.35, 1.42]][i]; }
+  size(i) { const slim = this.aspect < 0.85; return slim && i < 4 ? [[344, 330], [25, 25], [31, 16], [this.M.chip.width + 3, this.M.chip.height + 33]][i] : [[372, 366], [48, 27], [32.5, 16], [this.M.chip.width + 9, this.M.chip.height + 33], [7, 6.6], [Math.max(1.35, (this.wide || 0) * 1.2), 1.42]][i]; }
   height(i) { const [w, h] = this.size(i); return Math.max(h, w / this.aspect); }
   resize() {
     const w = innerWidth, h = innerHeight;
@@ -373,6 +373,7 @@ export class World {
     this.pan.forEach((p, i) => { p[0] += (this.want[i][0] - p[0]) * q; p[1] += (this.want[i][1] - p[1]) * q; });
     this.sway[0] += (this.mouse[0] - this.sway[0]) * k * 0.6; this.sway[1] += (this.mouse[1] - this.sway[1]) * k * 0.6;
     this.roll += (0 - this.roll) * q;
+    this.wide = (this.wide || 0) + ((this.focusCell?.w || 0) - (this.wide || 0)) * q; // room for wide cells
     if (now - (this.touched || -1e9) > 5000) this.want[1][1] = -this.focusLine.line;
     this.want[1][0] = Math.min(24, this.height(1) * this.aspect / 2 - (this.aspect < 0.85 ? 1.6 : 6.4)) + (this.side || 0);
     this.want[2][0] = 11.4;

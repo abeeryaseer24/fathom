@@ -45,7 +45,7 @@ export function buildTransistors(W, v) {
       const y = c.y + 0.11 - (track++ + 0.5) * 0.25 / Math.max(5, names.length), xs = list.map(p => p[0]), a = Math.min(...xs), z = Math.max(...xs), o = { metal: 0.35, live: 0.62 * glow, ...val(k) }, MET = tint(METAL);
       b.add((a + z) / 2, y, 0.15, z - a + 0.018, 0.014, 0.014, MET, { ...o, layer: 3 });
       for (const [x, yy] of list) { if (Math.abs(yy - y) > 0.02) b.add(x, (y + yy) / 2, 0.135, 0.014, Math.abs(y - yy) + 0.014, 0.012, MET, { ...o, layer: 2.6 }); b.add(x, yy, 0.09, 0.024, 0.024, 0.07, MET, { ...o, layer: 1.6 }); }
-      if (mine) t.add(K.nodes[k] + (k === K.output ? ' = ' + (n.after[k] === 1 ? 1 : 0) : ''), z + 0.02, y - 0.012, 0.33, k === K.output ? 0.046 : 0.03, mix(PAPER, FOG, 0.3));
+      if (mine && (k === K.output || K.tr.length < 14)) t.add(K.nodes[k] + (k === K.output ? ' = ' + (n.after[k] === 1 ? 1 : 0) : ''), z + 0.02, y - 0.012, 0.33, k === K.output ? 0.046 : 0.03, mix(PAPER, FOG, 0.3));
     }
     if (mine) {
       t.add('1.8 V', x0 - 0.03, c.y + 0.425, 0.15, 0.042, PAPER, { align: 1 }); t.add('0 V', x0 - 0.03, c.y - 0.455, 0.15, 0.042, PAPER, { align: 1 });
