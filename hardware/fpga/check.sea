@@ -1,0 +1,10 @@
+// Shows each button as a square and plays one steady tone. Only for testing the console board.
+int main() {
+    tone(440, 255);
+    while (1) {
+        int b = buttons();
+        for (int i = 0; i < 7; i++) rect(i * 40, 0, 40, 40, (b >> i & 1) ? WHITE : RED);
+        show();
+    }
+    return 0;
+}

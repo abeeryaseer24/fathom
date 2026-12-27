@@ -9,3 +9,4 @@ tools/.*.cjs
 *.kicad_prl
 *-backups/
 fp-info-cache
+Console board files/

@@ -13,14 +13,6 @@ for (const n of SIGNALS) if (!LEGS.includes(chosen[n])) throw new Error(`${n} is
 export const PINS = new Map([...SIGNALS.map(n => [chosen[n], n]), ...Object.entries(FIXED).map(([n, p]) => [p, n])]);
 if (PINS.size !== SIGNALS.length + Object.keys(FIXED).length) throw new Error('two signals share a leg');
 if (process.argv[1]?.endsWith('pins.mjs')) {
-  writeFileSync('hardware/console.pcf', '# Made by hardware/pins.mjs\n' + [...PINS].map(([p, n]) => `set_io ${n} ${p}\n`).join(''));
-  // a small circuit that uses every pin, only to ask the place-and-route tool whether the choice is legal
-  const io = [...PINS.values()], both = io.filter(n => /^MEM_D|^EXTRA/.test(n)), inp = io.filter(n => /BTN|UART_RX|MISO|CLK/.test(n)), out = io.filter(n => !both.includes(n) && !inp.includes(n));
-  writeFileSync('build/fit/pins.v', `module top(${[...inp.map(n => 'input ' + n), ...out.map(n => 'output ' + n), ...both.map(n => 'inout ' + n)].join(', ')});
-wire clk, fast, lock; SB_PLL40_PAD #(.FEEDBACK_PATH("SIMPLE"), .DIVR(4'd0), .DIVF(7'd23), .DIVQ(3'd4), .FILTER_RANGE(3'd2)) pll (.PACKAGEPIN(CLK_25M), .PLLOUTGLOBAL(fast), .LOCK(lock), .RESETB(1'b1), .BYPASS(1'b0));
-reg [${out.length + both.length}:0] s; reg [${both.length - 1}:0] q; wire [${both.length - 1}:0] r; always @(posedge fast) begin s <= {s, ^{q, ${inp.filter(n => n !== 'CLK_25M').join(', ')}, lock}}; q <= r; end
-${out.map((n, i) => `assign ${n} = s[${i}];`).join('\n')}
-${both.map((n, i) => `SB_IO #(.PIN_TYPE(6'b1010_01)) b${i} (.PACKAGE_PIN(${n}), .OUTPUT_ENABLE(s[0]), .D_OUT_0(s[${out.length + i}]), .D_IN_0(r[${i}]));`).join('\n')}
-endmodule\n`);
+  writeFileSync('hardware/console.pcf', '# Made by hardware/pins.mjs\n' + [...PINS].map(([p, n]) => `set_io ${n.replace(/^(MEM_D|MEM_A|MEM_BE_N|LCD_D)(\d+)$/, '$1[$2]')} ${p}\n`).join(''));
   console.log(PINS.size, 'pins');
 }

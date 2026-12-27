@@ -68,4 +68,4 @@ Last full run, on the code in this commit:
 - **Transistor curves:** 94 transitions, at most 0.0003 V away from LTspice.
 - **Board design:** every VGA pixel matches the page's picture for all three programs, after the first page flip. Before that a program draws on the visible page, so the moving beam can catch it half drawn.
 - **FPGA fit:** fits an ECP5-85F on paper (206 of 208 memory blocks). Not tested on a board.
-- **Console board:** a full KiCad design in [hardware](hardware/README.md), with 0 rule errors and 0 open connections. It has not been built.
+- **Console board:** a full KiCad design in [hardware](hardware/README.md), with 0 rule errors and 0 open connections. Its FPGA circuit runs Trench and Solid in simulation with 0 wrong dots and fits the chip. It has not been built.

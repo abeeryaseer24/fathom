@@ -38,3 +38,5 @@ The board around the screen is a drawing that shows the parts of the computer. I
 ## FPGA
 
 **This has not been run on an FPGA.** The Verilog can be synthesised, and the board design in `rtl/soc.v` has been simulated, with its VGA signal compared pixel by pixel with the page. The place-and-route tool says it fits a Lattice ECP5-85F and could run the processor at about 40 MHz, where 12.5 MHz is needed. It is a tight fit: 206 of the 208 memory blocks are used. That is a prediction from software, not a test on hardware.
+
+The same holds for the handheld console in `hardware/`. Its FPGA circuit has run Trench and Solid in simulation, with models of the memory, flash and screen chips made from their datasheets, and the tool says it fits an iCE40HX4K on the board's legs. No board has been made.

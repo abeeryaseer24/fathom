@@ -55,6 +55,9 @@ int get_key() {                                            // the last typed key
     return k & 255;
 }
 
+// Plays a steady tone, loud from 0 to 255. Only the console board has a speaker; elsewhere nothing happens.
+void tone(int hertz, int loud) { *(int*)(IO + 20) = (hertz * 1374 >> 10) | loud << 16; }
+
 // ---- numbers
 int abs(int x) { return x < 0 ? -x : x; }
 int min(int a, int b) { return a < b ? a : b; }
