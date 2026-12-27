@@ -2,10 +2,11 @@
 import { execFileSync as run } from 'node:child_process';
 import { readFileSync, writeFileSync, copyFileSync, mkdirSync, rmSync } from 'node:fs';
 const K = (process.env.KICAD ?? 'F:/KiCad/bin') + '/kicad-cli.exe', B = 'hardware/console/console.kicad_pcb', OUT = 'Console board files/', T = 'build/pack/';
-rmSync(OUT, { recursive: true, force: true }); for (const d of ['1 board maker', '2 parts', '3 soldering']) mkdirSync(OUT + d, { recursive: true });
+for (const d of ['1 board maker', '2 parts', '3 soldering']) mkdirSync(OUT + d, { recursive: true });
 mkdirSync(T, { recursive: true });
 const zip = OUT + '1 board maker/console-gerbers.zip';
-run('C:/Windows/System32/tar.exe', ['-a', '-c', '-f', zip, '-C', 'hardware/factory/gerbers', '.']);
+// Windows Explorer cannot open the zip that tar makes from a folder, so PowerShell packs the files.
+run('powershell.exe', ['-NoProfile', '-Command', `Compress-Archive -Path 'hardware/factory/gerbers/*' -DestinationPath '${zip}' -Force`]);
 copyFileSync('hardware/factory/positions.csv', OUT + '1 board maker/positions.csv');
 copyFileSync('hardware/factory/parts.csv', OUT + '2 parts/parts.csv');
 copyFileSync('hardware/console.pdf', OUT + '3 soldering/circuit.pdf');
