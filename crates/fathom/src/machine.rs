@@ -66,7 +66,8 @@ impl Machine {
     pub fn cycle(&mut self) {
         if self.world.cycle % SNAP_EVERY == 0 && self.snaps.last().map_or(true, |s| s.world.cycle < self.world.cycle) { self.snap(); }
         let i = self.world.inputs();
-        let ex_pc = self.core.ex_pc;
+        // Who is storing: the instruction, and the return address of the function it is in.
+        let ex_pc = (self.core.ex_pc >> 2 & 0xffff) | (self.core.x[1] >> 2) << 16;
         if let (Some(g), Some(n)) = (&mut self.gates, &self.net) {
             g.settle(n, &i);
             let o = g.outputs(n);
@@ -118,6 +119,7 @@ impl Machine {
             return;
         }
         let was_gates = self.gates.take().is_some();
+        let heat = std::mem::take(&mut self.heat); // a replay is not new work
         while self.snaps.len() > 1 && self.snaps.last().unwrap().world.cycle > target { self.snaps.pop(); }
         let s = self.snaps.last().unwrap().clone();
         let (keys, buttons) = (std::mem::take(&mut self.world.keys), self.world.buttons);
@@ -133,6 +135,7 @@ impl Machine {
             self.cycle();
         }
         if was_gates { self.use_gates(true); }
+        self.heat = heat;
         self.world.keys.truncate(self.world.next_key);
         self.buttons_log = log;
         self.buttons_log.truncate(at);

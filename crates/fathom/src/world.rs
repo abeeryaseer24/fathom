@@ -39,7 +39,7 @@ pub struct World {
     pub ram: Vec<u32>,
     pub fb: Vec<u32>,
     pub pal: Vec<u32>,
-    /// Address of the instruction that last wrote each word of video memory.
+    /// Who last wrote each word of video memory: instruction address / 4, and its caller's / 4 in the top half.
     pub writer: Vec<u32>,
     pub irdata: u32,
     pub drdata: u32,
