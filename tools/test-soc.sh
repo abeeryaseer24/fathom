@@ -3,7 +3,7 @@
 set -e
 cd "$(dirname "$0")/.."
 P=${1:-programs/solid.sea}; N=${2:-12}
-export PATH=/c/msys64/ucrt64/bin:/c/Users/user/.cargo/bin:$PATH VERILATOR_ROOT=C:/msys64/ucrt64/share/verilator
+export PATH=/c/msys64/ucrt64/bin:$HOME/.cargo/bin:$PATH VERILATOR_ROOT=C:/msys64/ucrt64/share/verilator
 mkdir -p build/soc
 cargo run --release -q -p fathom-cli -- frames "$P" build/soc/program.hex build/soc/want.rgb "$N"
 rm -rf build/soc/v; mkdir -p build/soc/v

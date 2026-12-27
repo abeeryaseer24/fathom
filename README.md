@@ -2,6 +2,8 @@
 
 One computer, from a game down to the transistors, running in a web page.
 
+**[Open it in your browser](https://abeeryaseer24.github.io/fathom/)**
+
 Play the game, then scroll. You go into a pixel, to the line of the program that drew it, to the instructions made from that line, to the processor running them, to its gates, and to single transistors switching. Every depth shows the real state of the same running machine.
 
 | Part | Name | Where |
@@ -15,7 +17,7 @@ Play the game, then scroll. You go into a pixel, to the line of the program that
 
 [What is real and what is simplified](docs/HONESTY.md) | [The plan and design choices](docs/PLAN.md)
 
-## Run it
+## Run it on your own PC
 
 ```
 cd web
