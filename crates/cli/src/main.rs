@@ -1,6 +1,7 @@
 use fathom::{fast::*, gates::*, iss::*, machine::same, world::*};
 use std::{fs, process::Command, time::Instant};
 mod random;
+mod seatest;
 
 struct Job { name: String, image: Vec<u32>, ram: usize, max: u32, stim: bool, tohost: u32, sig: Option<(u32, u32, String)>, iss: bool, official: bool }
 
@@ -132,6 +133,96 @@ fn main() {
     let a: Vec<String> = std::env::args().collect();
     match a.get(1).map(|s| s.as_str()) {
         Some("verify") => verify(a.get(2).and_then(|s| s.parse().ok()).unwrap_or(300), a.get(3).and_then(|s| s.parse().ok()).unwrap_or(0)),
+        Some("asm") => check_assembler(),
+        Some("sea") => { fs::create_dir_all("build/sea").unwrap(); check_compiler(a.get(2).and_then(|s| s.parse().ok()).unwrap_or(200)) }
+        Some("asmof") => match fathom::sea::compile(&fs::read_to_string(&a[2]).unwrap()) { Ok(c) => println!("{}", c.asm), Err(e) => println!("{e:?}") },
+        Some("trace") => trace(&fs::read_to_string(&a[2]).unwrap(), a[3].parse().unwrap()),
+        Some("run") => match run_sea(&fs::read_to_string(&a[2]).unwrap(), 200_000_000) { Ok((o, c)) => println!("{o}\n[{c} cycles]"), Err(e) => println!("{e}") },
         _ => println!("usage: fathom-cli verify [programs] [first seed]"),
+    }
+}
+
+/// Our assembler against GNU's, on every instruction with random operands.
+fn check_assembler() {
+    let mut g = random::Rng(12345);
+    let mut src = String::from("start:\n");
+    let r = |g: &mut random::Rng| fathom::disasm::ABI[g.below(32) as usize];
+    let mut n = 0;
+    for round in 0..200 {
+        for op in ["add", "sub", "sll", "slt", "sltu", "xor", "srl", "sra", "or", "and"] { src += &format!("{op} {}, {}, {}\n", r(&mut g), r(&mut g), r(&mut g)); }
+        for op in ["addi", "slti", "sltiu", "xori", "ori", "andi"] { src += &format!("{op} {}, {}, {}\n", r(&mut g), r(&mut g), g.next() as i32 >> 20); }
+        for op in ["slli", "srli", "srai"] { src += &format!("{op} {}, {}, {}\n", r(&mut g), r(&mut g), g.below(32)); }
+        for op in ["lb", "lh", "lw", "lbu", "lhu", "sb", "sh", "sw"] { src += &format!("{op} {}, {}({})\n", r(&mut g), g.next() as i32 >> 20, r(&mut g)); }
+        for op in ["beq", "bne", "blt", "bge", "bltu", "bgeu", "bgt", "ble", "bgtu", "bleu"] { src += &format!("{op} {}, {}, L{}\n", r(&mut g), r(&mut g), round / 8 * 8 + g.below(8)); }
+        for op in ["beqz", "bnez", "blez", "bgez", "bltz", "bgtz"] { src += &format!("{op} {}, L{}\n", r(&mut g), round / 8 * 8 + g.below(8)); }
+        for op in ["csrrw", "csrrs", "csrrc"] { src += &format!("{op} {}, {}, {}\n", r(&mut g), ["mepc", "mcause", "mtvec", "mscratch", "0x7c0"][g.below(5) as usize], r(&mut g)); }
+        for op in ["csrrwi", "csrrsi", "csrrci"] { src += &format!("{op} {}, mstatus, {}\n", r(&mut g), g.below(32)); }
+        for op in ["mv", "not", "neg", "seqz", "snez", "sltz", "sgtz"] { src += &format!("{op} {}, {}\n", r(&mut g), r(&mut g)); }
+        for op in ["lui", "auipc"] { src += &format!("{op} {}, {}\n", r(&mut g), g.below(1 << 20)); }
+        let v = g.next() as i32 >> g.below(31);
+        src += &format!("li {}, {v}\njal {}, L{}\nj L{}\njalr {}, {}({})\njr {}\nL{round}: nop\nret\necall\nebreak\nmret\nwfi\nfence\nfence.i\ncsrr {}, mie\ncsrw mie, {}\n", r(&mut g), r(&mut g), g.below(200), g.below(200), r(&mut g), g.next() as i32 >> 20, r(&mut g), r(&mut g), r(&mut g), r(&mut g));
+        n += 1;
+    }
+    src += ".byte 1, -1, 'A'\n.asciz \"hi\\n\"\n.align 2\n.word start+8, 0xdeadbeef\n.half -2, 65535\n";
+    let ours = fathom::asm::assemble(&src).unwrap_or_else(|e| panic!("{:?}", &e[..e.len().min(3)]));
+    fs::write("build/asm.s", format!(".option norelax\n{src}")).unwrap();
+    let bin = "C:/msys64/ucrt64/bin/riscv64-unknown-elf-";
+    for (t, a) in [("as.exe", vec!["-march=rv32i_zicsr_zifencei", "-mabi=ilp32", "build/asm.s", "-o", "build/asm.o"]), ("ld.exe", vec!["-m", "elf32lriscv", "-Ttext=0", "-e", "0", "build/asm.o", "-o", "build/asm.elf"]), ("objcopy.exe", vec!["-O", "binary", "build/asm.elf", "build/asm.bin"])] {
+        assert!(Command::new(format!("{bin}{t}")).args(a).status().unwrap().success());
+    }
+    let gnu = words(&fs::read("build/asm.bin").unwrap());
+    let ours = words(&ours.image);
+    let bad = gnu.iter().zip(&ours).enumerate().filter(|(_, (a, b))| a != b).map(|(k, (a, b))| format!("{:x}: gnu {a:08x} {}  ours {b:08x}", 4 * k, fathom::disasm::disasm(*a, 4 * k as u32, &|x| format!("{x:x}")))).collect::<Vec<_>>();
+    println!("assembler: {} words, {} differ from GNU as ({n} rounds)", ours.len(), bad.len() + gnu.len().abs_diff(ours.len()));
+    for b in bad.iter().take(10) { println!("  {b}"); }
+    if !bad.is_empty() || gnu.len() != ours.len() { std::process::exit(1); }
+}
+
+fn run_sea(src: &str, limit: u64) -> Result<(String, u64), String> {
+    let c = fathom::sea::compile(src).map_err(|e| e.iter().map(|e| format!("line {}: {}", e.pos & 0xffffff, e.msg)).collect::<Vec<_>>().join("; "))?;
+    let mut m = fathom::machine::Machine::new(&c.program.image);
+    while m.world.exit.is_none() && m.world.cycle < limit { m.run(1 << 16); }
+    match m.world.exit { None => return Err("ran too long".into()), Some(1) => {}, Some(x) => return Err(format!("crashed, code {x}, at {:x}", m.core.mepc)) }
+    Ok((String::from_utf8_lossy(&m.world.console).into_owned(), m.world.cycle))
+}
+
+fn check_compiler(count: u64) {
+    let (mut bad, mut cycles) = (0, 0);
+    let batch = 40;
+    let mut k = 0;
+    while k < count {
+        let n = batch.min(count - k);
+        // One C file holds many programs, so GCC only has to start once per batch.
+        let progs: Vec<String> = (k..k + n).map(seatest::program).collect();
+        for (i, p) in progs.iter().enumerate() { fs::write(format!("build/sea/{i}.c"), format!("#include <stdio.h>\nstatic void out(int x) {{ printf(\"%d\\n\", x); }}\n{p}")).unwrap(); }
+        std::thread::scope(|s| for t in 0..8u64 { let r = t; s.spawn(move || for i in (r..n).step_by(8) {
+            let ok = Command::new("C:/msys64/ucrt64/bin/gcc.exe").args(["-w", "-O1", "-fwrapv", "-funsigned-char", &format!("build/sea/{i}.c"), "-o", &format!("build/sea/{i}.exe")]).status().unwrap();
+            assert!(ok.success(), "gcc refused program {i}");
+        }); });
+        for (i, p) in progs.iter().enumerate() {
+            let want = String::from_utf8_lossy(&Command::new(format!("build/sea/{i}.exe")).output().unwrap().stdout).replace('\r', "");
+            match run_sea(&format!("{p}\nvoid out(int x) {{ print_number(x); put_char('\\n'); }}\n"), 80_000_000) {
+                Ok((got, c)) if got == want => cycles += c,
+                r => { bad += 1; fs::write(format!("build/sea/fail-{}.c", k + i as u64), p).unwrap(); println!("seed {}: {}", k + i as u64, match r { Err(e) => e, Ok((g, _)) => g.lines().zip(want.lines()).enumerate().find(|(_, (a, b))| a != b).map(|(l, (a, b))| format!("output line {l}: ours {a}, gcc {b}")).unwrap_or("different length".into()) }); }
+            }
+        }
+        k += n;
+    }
+    println!("compiler: {} programs agree with GCC, {bad} do not ({cycles} cycles run)", count - bad);
+    if bad > 0 { std::process::exit(1); }
+}
+
+fn trace(src: &str, n: usize) {
+    let c = fathom::sea::compile(src).unwrap_or_else(|e| panic!("{e:?}"));
+    let mut w = World::new();
+    w.load(&c.program.image);
+    let mut r = Iss::new();
+    for _ in 0..n {
+        let pc = r.pc;
+        let near = c.program.symbols.iter().rev().find(|s| s.1 <= pc && s.1 < c.program.text_len).map(|s| s.0.as_str()).unwrap_or("");
+        let t = fathom::disasm::disasm(w.read(pc), pc, &|a| format!("{a:x}"));
+        let k = r.step(&mut w);
+        println!("{pc:05x} {near:12} {t:32} {:x?}", k.map(|k| (k.rd, k.val)));
+        if w.exit.is_some() { break; }
     }
 }

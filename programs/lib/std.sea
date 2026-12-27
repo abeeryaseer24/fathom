@@ -1,0 +1,234 @@
+// The Sea library. Everything here is ordinary Sea code; only the parts your program uses are included.
+
+extern void fill_words(uint* to, uint value, int count);
+extern void fill_bytes(char* to, int value, int count);
+
+// ---- the hardware, as addresses
+const int IO = 0x20000000;
+const int VIDEO = 0x10000000;
+const int PALETTE = 0x10040000;
+const int WIDTH = 320;
+const int HEIGHT = 240;
+const int CLOCK = 12500000;     // cycles in one second
+
+// buttons
+const int LEFT = 1; const int RIGHT = 2; const int UP = 4; const int DOWN = 8;
+const int A = 16; const int B = 32; const int START = 64;
+
+// Colours are ramp * 16 + shade, and shade runs from 0 (black) to 15 (nearly white).
+const int BLACK = 0; const int GREY = 8; const int WHITE = 15;
+const int RED = 25; const int ORANGE = 41; const int YELLOW = 57; const int LIME = 73;
+const int GREEN = 89; const int TEAL = 105; const int CYAN = 121; const int BLUE = 137;
+const int INDIGO = 153; const int VIOLET = 169; const int MAGENTA = 185; const int PINK = 201;
+const int BROWN = 217; const int SKIN = 233; const int NAVY = 249;
+
+const uint __ramps[16] = {
+    0xA8B0B8, 0xD8323C, 0xE8762C, 0xF0C030, 0x9CC83C, 0x3CA84C, 0x1E9C8C, 0x3CB4DC,
+    0x2C6CDC, 0x5048C8, 0x8C48D0, 0xC83CA8, 0xF0709C, 0x8C5A3C, 0xE0A080, 0x24487C };
+
+char* screen = (char*)0x10000000;   // where drawing goes; show() swaps it
+
+void set_color(int index, uint rgb) { ((uint*)PALETTE)[index] = rgb; }
+
+int __shade(int c, int s) {
+    if (s <= 9) return c * s / 9;
+    return c + (250 - c) * (s - 9) / 7;
+}
+void startup() {
+    for (int r = 0; r < 16; r++) {
+        uint c = __ramps[r];
+        for (int s = 0; s < 16; s++)
+            set_color(r * 16 + s, (__shade(c >> 16, s) << 16) | (__shade((c >> 8) & 255, s) << 8) | __shade(c & 255, s));
+    }
+}
+
+// ---- time and input
+uint time() { return *(uint*)IO; }                         // cycles since power-on
+int frame() { return *(int*)(IO + 24); }                   // screen refreshes so far, about 60 each second
+int buttons() { return *(int*)(IO + 8); }
+int pressed(int which) { return (*(int*)(IO + 8) & which) != 0; }
+void wait_frame() { int f = frame(); while (frame() == f) ; }
+int get_key() {                                            // the last typed key, or 0
+    int k = *(int*)(IO + 12);
+    if (!(k & 256)) return 0;
+    *(int*)(IO + 12) = 0;
+    return k & 255;
+}
+
+// ---- numbers
+int abs(int x) { return x < 0 ? -x : x; }
+int min(int a, int b) { return a < b ? a : b; }
+int max(int a, int b) { return a > b ? a : b; }
+int clamp(int x, int lo, int hi) { return x < lo ? lo : x > hi ? hi : x; }
+uint __seed = 2463534242;
+int random(int n) {                                        // 0 to n-1
+    uint x = __seed;
+    x ^= x << 13;
+    x ^= x >> 17;
+    x ^= x << 5;
+    __seed = x;
+    return (int)(((x >> 16) * (uint)n) >> 16);
+}
+void seed(uint s) { __seed = s | 1; }
+
+// A quarter of a sine wave, 0 to 256.
+const short __sine[65] = { 0,6,13,19,25,31,38,44,50,56,62,68,74,80,86,92,98,104,109,115,121,126,132,137,142,147,152,157,162,167,172,
+    177,181,185,190,194,198,202,206,209,213,216,220,223,226,229,231,234,237,239,241,243,245,247,248,250,251,252,253,254,255,255,256,256,256 };
+int sin(int a) {                                           // a full turn is 256; the answer is -256 to 256
+    a &= 255;
+    if (a < 64) return __sine[a];
+    if (a < 128) return __sine[128 - a];
+    if (a < 192) return -__sine[a - 128];
+    return -__sine[256 - a];
+}
+int cos(int a) { return sin(a + 64); }
+int sqrt(int n) {
+    int r = 0;
+    int bit = 1 << 30;
+    while (bit > n) bit >>= 2;
+    while (bit) {
+        if (n >= r + bit) { n -= r + bit; r = (r >> 1) + bit; } else r >>= 1;
+        bit >>= 2;
+    }
+    return r;
+}
+
+// ---- drawing
+void show() {                                              // put the finished picture on the screen
+    int page = ((int)screen >> 17) & 1;
+    *(int*)(IO + 16) = page;
+    wait_frame();
+    screen = (char*)(VIDEO + ((page ^ 1) << 17));
+}
+void clear(int color) { color |= color << 8; color |= color << 16; fill_words((uint*)screen, color, 19200); }
+void pixel(int x, int y, int color) {
+    if ((uint)x < 320 && (uint)y < 240) screen[y * 320 + x] = color;
+}
+void hline(int x, int y, int w, int color) {
+    if ((uint)y >= 240) return;
+    if (x < 0) { w += x; x = 0; }
+    if (x + w > 320) w = 320 - x;
+    if (w > 0) fill_bytes(screen + y * 320 + x, color, w);
+}
+void rect(int x, int y, int w, int h, int color) {
+    if (x < 0) { w += x; x = 0; }
+    if (y < 0) { h += y; y = 0; }
+    if (x + w > 320) w = 320 - x;
+    if (y + h > 240) h = 240 - y;
+    if (w <= 0) return;
+    char* p = screen + y * 320 + x;
+    for (; h > 0; h--) { fill_bytes(p, color, w); p += 320; }
+}
+void line(int x0, int y0, int x1, int y1, int color) {
+    int dx = abs(x1 - x0), dy = -abs(y1 - y0);
+    int sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
+    int err = dx + dy;
+    while (1) {
+        pixel(x0, y0, color);
+        if (x0 == x1 && y0 == y1) return;
+        int e2 = 2 * err;
+        if (e2 >= dy) { err += dy; x0 += sx; }
+        if (e2 <= dx) { err += dx; y0 += sy; }
+    }
+}
+void circle(int cx, int cy, int r, int color) {
+    int x = r, y = 0, d = 1 - r;
+    while (x >= y) {
+        pixel(cx + x, cy + y, color); pixel(cx - x, cy + y, color);
+        pixel(cx + x, cy - y, color); pixel(cx - x, cy - y, color);
+        pixel(cx + y, cy + x, color); pixel(cx - y, cy + x, color);
+        pixel(cx + y, cy - x, color); pixel(cx - y, cy - x, color);
+        y++;
+        if (d < 0) d += 2 * y + 1; else { x--; d += 2 * (y - x) + 1; }
+    }
+}
+void disc(int cx, int cy, int r, int color) {
+    int x = r, y = 0, d = 1 - r;
+    while (x >= y) {
+        hline(cx - x, cy + y, 2 * x + 1, color);
+        hline(cx - x, cy - y, 2 * x + 1, color);
+        hline(cx - y, cy + x, 2 * y + 1, color);
+        hline(cx - y, cy - x, 2 * y + 1, color);
+        y++;
+        if (d < 0) d += 2 * y + 1; else { x--; d += 2 * (y - x) + 1; }
+    }
+}
+void triangle(int x0, int y0, int x1, int y1, int x2, int y2, int color) {
+    int t;
+    if (y0 > y1) { t = y0; y0 = y1; y1 = t; t = x0; x0 = x1; x1 = t; }
+    if (y1 > y2) { t = y1; y1 = y2; y2 = t; t = x1; x1 = x2; x2 = t; }
+    if (y0 > y1) { t = y0; y0 = y1; y1 = t; t = x0; x0 = x1; x1 = t; }
+    if (y0 == y2) return;
+    int along = (x2 - x0) * 256 / (y2 - y0);               // sideways steps per row, in 1/256 pixels
+    int a = x0 * 256, b = a, step = 0;
+    if (y1 > y0) step = (x1 - x0) * 256 / (y1 - y0);
+    for (int y = y0; y < y2; y++) {
+        if (y == y1) { b = x1 * 256; step = (x2 - x1) * 256 / (y2 - y1); }
+        if (a < b) hline(a >> 8, y, ((b - a) >> 8) + 1, color); else hline(b >> 8, y, ((a - b) >> 8) + 1, color);
+        a += along;
+        b += step;
+    }
+}
+
+// Letters are 5 columns of 7 dots, one byte per column, lowest bit at the top.
+const char __font[480] = {
+    0,0,0,0,0, 0,0,0x5F,0,0, 0,7,0,7,0, 0x14,0x7F,0x14,0x7F,0x14, 0x24,0x2A,0x7F,0x2A,0x12, 0x23,0x13,8,0x64,0x62, 0x36,0x49,0x56,0x20,0x50, 0,8,7,3,0,
+    0,0x1C,0x22,0x41,0, 0,0x41,0x22,0x1C,0, 0x2A,0x1C,0x7F,0x1C,0x2A, 8,8,0x3E,8,8, 0,0x80,0x70,0x30,0, 8,8,8,8,8, 0,0,0x60,0x60,0, 0x20,0x10,8,4,2,
+    0x3E,0x51,0x49,0x45,0x3E, 0,0x42,0x7F,0x40,0, 0x72,0x49,0x49,0x49,0x46, 0x21,0x41,0x49,0x4D,0x33, 0x18,0x14,0x12,0x7F,0x10, 0x27,0x45,0x45,0x45,0x39, 0x3C,0x4A,0x49,0x49,0x31, 0x41,0x21,0x11,9,7,
+    0x36,0x49,0x49,0x49,0x36, 0x46,0x49,0x49,0x29,0x1E, 0,0,0x14,0,0, 0,0x40,0x34,0,0, 0,8,0x14,0x22,0x41, 0x14,0x14,0x14,0x14,0x14, 0,0x41,0x22,0x14,8, 2,1,0x59,9,6,
+    0x3E,0x41,0x5D,0x59,0x4E, 0x7C,0x12,0x11,0x12,0x7C, 0x7F,0x49,0x49,0x49,0x36, 0x3E,0x41,0x41,0x41,0x22, 0x7F,0x41,0x41,0x41,0x3E, 0x7F,0x49,0x49,0x49,0x41, 0x7F,9,9,9,1, 0x3E,0x41,0x41,0x51,0x73,
+    0x7F,8,8,8,0x7F, 0,0x41,0x7F,0x41,0, 0x20,0x40,0x41,0x3F,1, 0x7F,8,0x14,0x22,0x41, 0x7F,0x40,0x40,0x40,0x40, 0x7F,2,0x1C,2,0x7F, 0x7F,4,8,0x10,0x7F, 0x3E,0x41,0x41,0x41,0x3E,
+    0x7F,9,9,9,6, 0x3E,0x41,0x51,0x21,0x5E, 0x7F,9,0x19,0x29,0x46, 0x26,0x49,0x49,0x49,0x32, 3,1,0x7F,1,3, 0x3F,0x40,0x40,0x40,0x3F, 0x1F,0x20,0x40,0x20,0x1F, 0x3F,0x40,0x38,0x40,0x3F,
+    0x63,0x14,8,0x14,0x63, 3,4,0x78,4,3, 0x61,0x59,0x49,0x4D,0x43, 0,0x7F,0x41,0x41,0x41, 2,4,8,0x10,0x20, 0,0x41,0x41,0x41,0x7F, 4,2,1,2,4, 0x40,0x40,0x40,0x40,0x40,
+    0,3,7,8,0, 0x20,0x54,0x54,0x78,0x40, 0x7F,0x28,0x44,0x44,0x38, 0x38,0x44,0x44,0x44,0x28, 0x38,0x44,0x44,0x28,0x7F, 0x38,0x54,0x54,0x54,0x18, 0,8,0x7E,9,2, 0x18,0xA4,0xA4,0x9C,0x78,
+    0x7F,8,4,4,0x78, 0,0x44,0x7D,0x40,0, 0x20,0x40,0x40,0x3D,0, 0x7F,0x10,0x28,0x44,0, 0,0x41,0x7F,0x40,0, 0x7C,4,0x78,4,0x78, 0x7C,8,4,4,0x78, 0x38,0x44,0x44,0x44,0x38,
+    0xFC,0x18,0x24,0x24,0x18, 0x18,0x24,0x24,0x18,0xFC, 0x7C,8,4,4,8, 0x48,0x54,0x54,0x54,0x24, 4,4,0x3F,0x44,0x24, 0x3C,0x40,0x40,0x20,0x7C, 0x1C,0x20,0x40,0x20,0x1C, 0x3C,0x40,0x30,0x40,0x3C,
+    0x44,0x28,0x10,0x28,0x44, 0x4C,0x90,0x90,0x90,0x7C, 0x44,0x64,0x54,0x4C,0x44, 0,8,0x36,0x41,0, 0,0,0x77,0,0, 0,0x41,0x36,8,0, 2,1,2,4,2, 0,0,0,0,0 };
+
+void letter(int x, int y, int c, int color) {
+    if (c < 32 || c > 126) return;
+    const char* f = &__font[(c - 32) * 5];
+    for (int i = 0; i < 5; i++) {
+        int bits = f[i];
+        for (int j = 0; bits; j++) { if (bits & 1) pixel(x + i, y + j, color); bits >>= 1; }
+    }
+}
+void text(int x, int y, const char* s, int color) { while (*s) { letter(x, y, *s++, color); x += 6; } }
+void big_text(int x, int y, const char* s, int size, int color) {
+    while (*s) {
+        const char* f = &__font[(*s++ - 32) * 5];
+        for (int i = 0; i < 5; i++)
+            for (int j = 0; j < 8; j++)
+                if ((f[i] >> j) & 1) rect(x + i * size, y + j * size, size, size, color);
+        x += 6 * size;
+    }
+}
+int text_width(const char* s) { int n = 0; while (*s++) n += 6; return n; }
+char __digits[12];
+char* number_text(int n) {
+    char* p = &__digits[11];
+    uint u = n < 0 ? -n : n;
+    *p = 0;
+    do { *--p = '0' + u % 10; u /= 10; } while (u);
+    if (n < 0) *--p = '-';
+    return p;
+}
+void number(int x, int y, int n, int color) { text(x, y, number_text(n), color); }
+
+// A sprite is drawn from text: each character picks a colour from `colors`, and a space is see-through.
+void sprite(int x, int y, const char* rows, int w, const char* colors) {
+    int cx = x;
+    int end = x + w;
+    while (*rows) {
+        int c = *rows++;
+        if (c != ' ') pixel(cx, y, colors[c - 'a']);
+        if (++cx == end) { cx = x; y++; }
+    }
+}
+
+// ---- the console
+void put_char(int c) { *(int*)(IO + 20) = c; }
+void print(const char* s) { while (*s) put_char(*s++); }
+void print_number(int n) { print(number_text(n)); }
+void print_line(const char* s) { print(s); put_char('\n'); }
+void stop() { *(int*)(IO + 28) = 1; while (1) ; }
