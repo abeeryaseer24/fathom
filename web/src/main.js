@@ -21,7 +21,7 @@ const app = window.fathom = {
   pause() { app.running = false; app.aim = null; buttons(); },
   resume() { if (M.exited !== null) app.restart(); app.running = true; app.resumed = true; buttons(); },
   restart() { boot(M.program, M.source.join('\n'), M.name, M.kind); },
-  layout() { const s = $('#side'), phone = innerWidth <= 760; document.body.style.setProperty('--foot', $('#foot').offsetHeight + 'px'); W.setInset(phone ? { r: 0, b: s.hidden ? $('#foot').offsetHeight + (W.goal < 0.6 && touch ? 190 : 0) : innerHeight * 0.56, t: $('#top').offsetHeight, l: 0 } : { r: s.hidden ? 0 : s.offsetWidth, b: 0, t: 0, l: $('#col').offsetWidth }); },
+  layout() { const s = $('#side'), phone = innerWidth <= 760; document.body.style.setProperty('--side', (phone || s.hidden ? 0 : s.offsetWidth) + 'px'); document.body.style.setProperty('--foot', $('#foot').offsetHeight + 'px'); W.setInset(phone ? { r: 0, b: s.hidden ? $('#foot').offsetHeight + (W.goal < 0.6 && touch ? 214 : 0) : innerHeight * 0.56, t: $('#top').offsetHeight, l: 0 } : { r: s.hidden ? 0 : s.offsetWidth, b: 0, t: 0, l: $('#col').offsetWidth }); },
   addresses(file, line) { const k = file * 2 ** 24 + line, r = []; for (const [a, p] of M.lineAt) if (p === k && a < M.program.text) r.push(a); return r; },
   toggleBreak(file, line, on) {
     const k = file * 2 ** 24 + line, first = app.addresses(file, line)[0];
@@ -54,10 +54,10 @@ const app = window.fathom = {
     if (dir < 0) {
       if (u === 'frame') app.seek(Math.max(0, here - FRAME_CYCLES));
       else if (u === 'clock') app.seek(Math.max(0, here - 1));
-      else { M.x.use_gates(0); const l = lineKey(); let n = 0; do { M.x.back_instruction(); M.refresh(); } while (u === 'line' && ++n < 60 && M.x.cycle_count() > 0 && (lineKey() === l || lineKey() === null)); follow(true); }
+      else { M.x.use_gates(0); u === 'line' ? M.x.back_line() : M.x.back_instruction(); M.refresh(); follow(true); }
     } else if (u === 'frame') { const v = M.pin(15); M.x.use_gates(0); for (let n = 0; n < 22 && M.pin(15) === v; n++) { M.x.run(10500); M.refresh(); } }
     else if (u === 'clock') tickOnce();
-    else { M.x.use_gates(0); const l = lineKey(), sp = M.x_(2); let n = 0; do { M.x.step_instruction(); M.refresh(); } while (u === 'line' && ++n < 400000 && M.exited === null && (lineKey() === l || lineKey() === null || M.x_(2) < sp)); follow(true); }
+    else { M.x.use_gates(0); u === 'line' ? M.x.step_line() : M.x.step_instruction(); M.refresh(); follow(true); }
     app.furthest = Math.max(app.furthest, M.x.cycle_count());
     panel.tick(true); note();
   },
@@ -77,7 +77,6 @@ const app = window.fathom = {
 };
 const lessonNote = () => {};
 const touch = matchMedia('(pointer: coarse)').matches;
-const lineKey = () => { if (!M.reg('ex_valid')) return null; const p = M.pos(M.reg('ex_pc')); return p && !(M.kind === 0 && p.file) ? p.line : null; };
 const unit = () => W.goal < 0.6 ? 'frame' : W.goal < 1.5 ? 'line' : W.goal < 2.5 ? 'instruction' : 'clock';
 const restoreBreaks = () => { for (const k of app.breaks) { const a = app.addresses(k >> 24, k & 0xffffff)[0]; if (a !== undefined) M.x.set_break(a, 1); } };
 let panel;
@@ -129,7 +128,7 @@ function advance(dt) {
   follow(false);
 }
 const atBreak = () => app.breaks.size && M.reg('ex_valid') && [...app.breaks].some(k => app.addresses(k >> 24, k & 0xffffff)[0] === M.reg('ex_pc'));
-function stop() { app.pause(); follow(true); const p = M.pos(M.reg('ex_pc')); app.stopped = p ? `Stopped at line ${p.line}.` : 'Stopped.'; }
+function stop() { app.pause(); follow(true); app.stopped = 'Stopped at your breakpoint.'; }
 function stopOnHit() { if (M.hit && app.breaks.size) { app.seek(M.x.cycle_count()); stop(); if (W.goal < 0.5) app.go(1); } }
 function measure(n, dt) { const k = 1 - Math.exp(-dt * 2); app.measured += (n / Math.max(dt, 1e-3) - app.measured) * k; }
 /// Move the lit line and the lit instruction to where the machine is.
@@ -137,7 +136,7 @@ function follow(hard) {
   if (!M.reg('ex_valid') || !hard) return;
   const pc = M.reg('ex_pc');
   if (pc !== W.focusPc) { const d = (pc - W.focusPc) >> 2; W.roll = calm.matches ? 0 : Math.max(-3, Math.min(3, d)); W.focusPc = pc; }
-  const p = M.owner(pc, M.x_(1)); if (p) W.focusLine = p;
+  const p = M.owner(pc, M.x.user_pc()); if (p) W.focusLine = p;
   app.stopped = null;
 }
 function heat() { const h = M.heat(), m = new Map(); for (const [a, p] of M.lineAt) { const v = h[a >> 2]; if (v) m.set(p, (m.get(p) || 0) + v); } W.heatLine = m; }
@@ -147,7 +146,7 @@ function buttons() {
   $('#run').textContent = app.running ? 'Pause' : M?.exited != null ? 'Restart' : 'Run';
   const u = unit(); $('#step').textContent = 'Step'; $('#back').textContent = 'Back'; $('#step').title = `Step one ${u}`; $('#step').setAttribute('aria-label', `Step one ${u}`); $('#back').setAttribute('aria-label', `Back one ${u}`); $('#back').title = `Back one ${u}`;
 }
-const speedText = r => r >= 1e6 ? `${(r / 1e6).toFixed(1)} million ticks a second` : r >= 100 ? `${num(r)} ticks a second` : r >= 1.95 ? `${r.toFixed(0)} ticks a second` : `one tick every ${(1 / r).toFixed(1)} s`;
+const speedText = r => innerWidth <= 760 ? (r >= 1e6 ? (r / 1e6).toFixed(1) + ' MHz' : r >= 1000 ? (r / 1000).toFixed(1) + ' kHz' : r >= 10 ? r.toFixed(0) + ' Hz' : r.toFixed(1) + ' Hz') : r >= 1e6 ? `${(r / 1e6).toFixed(1)} million ticks a second` : r >= 100 ? `${num(r)} ticks a second` : r >= 1.95 ? `${r.toFixed(0)} ticks a second` : `one tick every ${(1 / r).toFixed(1)} s`;
 function note() {
   const l = Math.min(5, Math.max(0, Math.round(W.d))), h = $('#note h1'), p = $('#note p'), dive = $('#dive');
   let title = LEVELS[l], text = '', go = '';
@@ -156,11 +155,11 @@ function note() {
   else if (M.exited !== null) text = M.exited === 1 || M.exited < 256 ? `The program finished with code ${M.exited}.` : `The program crashed: ${{ 2: 'not a real instruction', 4: 'load from an odd address', 5: 'load from memory that does not exist', 6: 'store to an odd address', 7: 'store to memory that does not exist', 0: 'jump to an odd address', 3: 'breakpoint instruction' }[M.exited - 256] || 'code ' + M.exited}. Look at Inspect to see where.`;
   else if (app.aim && W.d > 1.25) text = `Waiting for the machine to reach line ${app.aim.line} again.`;
   else if (l === 0) {
-    if (W.picked) { const w = M.writer(...W.pixel), o = M.owner(w.pc, w.ra), fn = o && M.func(M.pos(w.pc)?.file === 0 ? w.pc : w.ra - 4); text = o ? `Line ${o.line} of ${src(o.file)} drew this pixel${fn ? `, inside ${fn}` : ''}.` : 'Nothing has drawn this pixel yet.'; if (o) go = 'Go to that line'; }
-    else text = touch ? 'Everything you see is drawn by a program on a processor made of 90,712 transistors. Pinch or drag the ruler to go inside.' : M.name === 'trench' ? 'Enter starts, arrow keys steer, Space fires. Scroll down over any pixel to go inside the computer.' : 'Scroll down over any pixel to go inside the computer.';
-  } else if (l === 1) { const { file, line } = W.focusLine; text = (app.stopped ? app.stopped + ' ' : '') + (live ? `Line ${line} of ${src(file)} is running.` : `Line ${line} of ${src(file)}. Pink bars show the lines that do the most work.`); go = 'See its instructions'; }
+    if (W.picked) { const w = M.writer(...W.pixel), o = M.owner(w.pc, w.user), fn = o && M.func(M.pos(w.pc)?.file === 0 && !M.inHelper(w.pc) ? w.pc : w.user); text = o ? `Line ${o.line} of ${src(o.file)} drew this pixel${fn ? `, inside ${fn}` : ''}.` : 'Nothing has drawn this pixel yet.'; if (o) go = 'Go to that line'; }
+    else text = touch ? 'Everything you see is drawn by a program on a processor made of 90,712 transistors. Pinch or drag the ruler to go inside.' : M.name === 'trench' ? 'Space starts and fires, arrow keys steer. Scroll down over any pixel to go inside the computer.' : 'Scroll down over any pixel to go inside the computer.';
+  } else if (l === 1) { const { file, line } = W.focusLine; text = (app.stopped ? app.stopped + ' ' : '') + (!app.running ? `Line ${line} of ${src(file)} runs next.` : live ? `Line ${line} of ${src(file)} is running.` : `Line ${line} of ${src(file)}. Pink bars show the lines that do the most work.`); go = 'See its instructions'; }
   else if (l === 2) text = explain(M, W.focusPc);
-  else if (l === 3) { const b = W.hotBlock; text = b ? `${BLOCKS[b][0]}. ${BLOCKS[b][1]}` : live && W.flips !== undefined ? `${num(W.flips)} of 9,182 gates changed their output in this clock. Click a block to see what it does.` : 'Too fast to follow, so this shows one clock in many.'; if (b) go = 'Go inside'; }
+  else if (l === 3) { const b = W.hotBlock; text = b ? `${BLOCKS[b][0]}. ${BLOCKS[b][1]}` : live && W.flips !== undefined ? `${num(W.flips)} of 9,182 gates changed their output in this clock. ${touch ? 'Tap' : 'Click'} a block to see what it does.` : 'Too fast to follow, so this shows one clock in many.'; if (b) go = 'Go inside'; }
   else if (M.gatesOn || W.flips !== undefined) {
     const f = cellFacts(W);
     if (l === 4) { title = f.name[0].toUpperCase() + f.name.slice(1); text = gateSentence(f); go = 'See its transistors'; }
@@ -184,7 +183,7 @@ function chrome() {
 }
 
 // ---------------------------------------------------------------- hands
-let keys = 0; const pad = new Set();
+let keys = 0; const since = {}, pad = new Set();
 const send = () => { let b = keys; for (const p of pad) b |= p; M.x.set_buttons(b); };
 const KEYS = { ArrowLeft: 1, ArrowRight: 2, ArrowUp: 4, ArrowDown: 8, ' ': 16, z: 16, x: 32, Enter: 64 };
 function dive() {
@@ -193,7 +192,7 @@ function dive() {
   else if (l === 3 && W.hotBlock) { const b = M.chip.blocks.find(b => b.name === W.hotBlock); W.selectCell(W.nearest(b.x + b.w / 2, -b.y - b.h / 2)); W.pan[4] = [...W.want[4]]; W.pan[5] = [...W.want[5]]; app.go(4); }
   else { if (l === 1) app.aimAt(W.focusLine.file, W.focusLine.line); app.go(Math.min(5, l + 1)); }
 }
-function aimPixel() { const w = M.writer(...W.pixel), o = M.owner(w.pc, w.ra); if (o) { W.focusLine = o; W.want[1][1] = W.pan[1][1] = -o.line; if (rate() > 60) app.aimAt(o.file, o.line); } }
+function aimPixel() { const w = M.writer(...W.pixel), o = M.owner(w.pc, w.user); if (o) { W.focusLine = o; W.want[1][1] = W.pan[1][1] = -o.line; if (rate() > 60) app.aimAt(o.file, o.line); } }
 function pickPixel(x, y) { const p = W.pick(x, y, 0), px = Math.floor(p.x + 160), py = Math.floor(120 - p.y); if (px < 0 || py < 0 || px > 319 || py > 239) return false; W.pixel = [px, py]; return true; }
 function deeper(k, x, y) {
   const was = W.goal;
@@ -213,6 +212,7 @@ function tap(x, y) {
   else { const p = W.pick(x, y, 3), c = W.nearest(p.x, p.y); if (c === W.focusCell && l === 4) dive(); else W.selectCell(c); app.waveKey = ''; }
 }
 function hands() {
+  addEventListener('pointerdown', () => document.body.classList.remove('tabbing'), true);
   const v = $('#view'), pts = new Map(); let moved = 0, span = 0;
   v.addEventListener('wheel', e => { e.preventDefault(); const k = (e.deltaMode ? e.deltaY * 30 : e.deltaY) * (e.ctrlKey ? -0.012 : 0.0016); if (e.shiftKey) return W.drag(0, -e.deltaY || -e.deltaX); deeper(Math.max(-0.35, Math.min(0.35, k)), e.clientX, e.clientY); }, { passive: false });
   v.addEventListener('pointerdown', e => { v.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); if (pts.size === 1) moved = 0; span = 0; });
@@ -228,15 +228,16 @@ function hands() {
   v.addEventListener('pointerup', up); v.addEventListener('pointercancel', up);
   const typing = e => /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || (e.target.tagName === 'BUTTON' && (e.key === ' ' || e.key === 'Enter'));
   addEventListener('keydown', e => {
+    if (e.key === 'Tab') document.body.classList.add('tabbing');
     if (typing(e) || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.key === 'PageDown' || e.key === 'PageUp') { e.preventDefault(); if (e.key === 'PageDown') dive(); else app.go(Math.max(0, Math.round(W.goal) - 1)); return; }
     if (e.key === 'Escape') { panel.open(null); return; }
     if (e.key === '.') return app.step(1); if (e.key === ',') return app.step(-1);
     const b = KEYS[e.key.length === 1 ? e.key.toLowerCase() : e.key];
-    if (b) { e.preventDefault(); keys |= b; send(); }
+    if (b) { e.preventDefault(); keys |= b; if (!e.repeat) since[b] = performance.now(); send(); }
     if (!e.repeat && app.running) { const c = e.key.length === 1 ? e.key.charCodeAt(0) : { Enter: 10, Backspace: 8 }[e.key]; if (c && c < 128) M.x.type_key(c); }
   });
-  addEventListener('keyup', e => { const b = KEYS[e.key.length === 1 ? e.key.toLowerCase() : e.key]; if (b) { keys &= ~b; send(); } });
+  addEventListener('keyup', e => { const b = KEYS[e.key.length === 1 ? e.key.toLowerCase() : e.key]; if (b) setTimeout(() => { keys &= ~b; send(); }, Math.max(0, 70 - (performance.now() - since[b]))); }); // a quick tap still lasts a few frames
   addEventListener('blur', () => { keys = 0; pad.clear(); send(); });
   document.querySelectorAll('#pad button').forEach(b => { const n = +b.dataset.b, set = on => { on ? pad.add(n) : pad.delete(n); b.classList.toggle('down', on); send(); }; b.onpointerdown = e => { e.preventDefault(); b.setPointerCapture(e.pointerId); set(true); }; b.onpointerup = b.onpointercancel = () => set(false); b.oncontextmenu = e => e.preventDefault(); });
   const ruler = $('#ruler'); let on = false;
@@ -249,6 +250,7 @@ function hands() {
   $('#run').onclick = () => app.running ? app.pause() : app.resume(); $('#step').onclick = () => app.step(1); $('#back').onclick = () => app.step(-1);
   $('#speed').oninput = e => { app.manual = fromSlider(+e.target.value); app.acc = 0; }; $('#auto').onclick = () => { app.manual = null; app.acc = 0; };
   $('#program').onchange = e => { load(e.target.value); app.running = true; app.manual = null; buttons(); v.focus(); };
+  new ResizeObserver(() => app.layout()).observe($('#foot'));
   addEventListener('resize', () => { W.resize(); app.layout(); buttons(); });
 }
 
@@ -256,6 +258,7 @@ function hands() {
 let last = 0, pace = 0.016, frames = 0, trial = null;
 function frame(t) {
   requestAnimationFrame(frame);
+  if (app.log) app.log.push(Math.round(performance.now()));
   const raw = (t - last) / 1000, dt = Math.min(0.1, raw || 0.016); last = t;
   advance(dt);
   app.furthest = Math.max(app.furthest, M.x.cycle_count());
@@ -285,6 +288,6 @@ function frame(t) {
     $('#program').append(...PROGRAMS.map(([v, n]) => el('option', { value: v, textContent: n })));
     panel = app.panel = new Panel(app); hands(); load('trench'); app.layout(); W.inset = { ...W.insetGoal }; W.free();
     app.go(0); W.d = calm.matches ? 0 : 0; buttons();
-    requestAnimationFrame(t => { last = t; frame(t); $('#load').classList.add('gone'); });
+    requestAnimationFrame(t => { last = t; frame(t); $('#load').classList.add('gone'); app.t2 = performance.now(); }); app.t1 = performance.now(); app.log = [];
   } catch (e) { $('#load p').textContent = `The computer could not start: ${e.message}`; throw e; }
 })();

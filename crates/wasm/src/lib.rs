@@ -62,6 +62,11 @@ fn list<T>(v: impl IntoIterator<Item = T>, f: impl Fn(T) -> String) -> String { 
 #[no_mangle] pub extern "C" fn run(n: u32) -> u32 { s().m.run(n) }
 #[no_mangle] pub extern "C" fn step_cycle() { s().m.cycle() }
 #[no_mangle] pub extern "C" fn step_instruction() { s().m.step_instruction() }
+#[no_mangle] pub extern "C" fn step_line() { s().m.step_line() }
+#[no_mangle] pub extern "C" fn back_line() { s().m.back_line() }
+/// The instruction at `a` comes from this line of the reader's own code.
+#[no_mangle] pub extern "C" fn set_line(a: u32, line: u32) { let v = &mut s().m.lines; let k = (a >> 2) as usize; if v.len() <= k { v.resize(k + 1, 0); } v[k] = line; }
+#[no_mangle] pub extern "C" fn user_pc() -> u32 { s().m.world.user_pc }
 #[no_mangle] pub extern "C" fn back_instruction() { s().m.back_instruction() }
 #[no_mangle] pub extern "C" fn seek(c: f64) { s().m.seek(c.max(0.0) as u64) }
 #[no_mangle] pub extern "C" fn use_gates(on: u32) { s().m.use_gates(on != 0) }

@@ -7,7 +7,7 @@ button, select, input, textarea { font: inherit; color: inherit; border-radius: 
 button { cursor: pointer; background: none; border: 0; padding: 0; }
 :focus-visible { outline: 3px solid #e8a200; outline-offset: 2px; }
 #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; outline-offset: -3px; cursor: crosshair; }
-#view:focus:not(:focus-visible) { outline: 0; }
+body:not(.tabbing) #view { outline: 0; }
 .sr { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
 [hidden] { display: none !important; }
 
@@ -115,7 +115,7 @@ pre.out { background: #fff; border: 1px solid var(--line); padding: 12px; min-he
 .ask input { accent-color: var(--ink); margin-right: 9px; }
 .ask .yes { border-color: #1b7f4f; background: #e4f6ec; } .ask .no { border-color: var(--live); background: #ffeaf2; }
 
-#cell { position: fixed; right: 22px; bottom: 22px; width: 400px; background: var(--paper); color: var(--ink); padding: 14px 16px; }
+#cell { position: fixed; right: calc(var(--side, 0px) + 22px); bottom: 22px; width: 400px; background: var(--paper); color: var(--ink); padding: 14px 16px; }
 #cell header { display: flex; justify-content: space-between; align-items: baseline; }
 #cell h2 { font-size: 18px; } #cell canvas { width: 100%; height: 190px; display: block; margin: 6px 0; } #cell p { font-size: 13.5px; color: var(--muted); line-height: 1.35; }
 
@@ -132,7 +132,7 @@ pre.out { background: #fff; border: 1px solid var(--line); padding: 12px; min-he
 #load { position: fixed; inset: 0; background: #d9e4e8; display: grid; place-content: center; text-align: center; transition: opacity .5s; z-index: 9; }
 #load.gone { opacity: 0; pointer-events: none; }
 
-@media (max-width: 1060px) { #col { width: 292px; padding-inline: 18px; } }
+@media (max-width: 1060px) { #cell { width: min(400px, calc(100vw - 292px - var(--side, 0px) - 30px)); right: calc(var(--side, 0px) + 15px); } #col { width: 292px; padding-inline: 18px; } }
 @media (max-height: 840px) and (min-width: 761px) { #ruler { --row: 30px; margin-top: 8px; } #mini { width: 112px; margin-top: 10px; } #note h1 { font-size: 23px; } #note p { min-height: 4.3em; font-size: 15px; } #col { padding-block: 12px; } #drive { margin-top: 12px; padding-top: 12px; } }
 @media (max-height: 610px) and (min-width: 761px) { #mini { display: none; } #ruler { --row: 24px; } #ruler li button { font-size: 15px; } }
 @media (max-width: 760px) {
@@ -148,8 +148,8 @@ pre.out { background: #fff; border: 1px solid var(--line); padding: 12px; min-he
   body.game #note h1 { display: none; } body.game #note p { min-height: 0; }
   #drive { margin-top: 10px; padding-top: 0; border: 0; display: grid; grid-template-columns: 190px 1fr; gap: 14px; align-items: center; } .speed { margin: 0; font-size: 13px; } .speed label { display: none; } .speed { grid-template-columns: 1fr auto; } .speed output { overflow: hidden; }
   #side, #side.edit { top: auto; left: 0; width: 100%; height: 56dvh; z-index: 2; } #side > header { padding: 14px 16px 6px; } .body { padding: 2px 16px 16px; }
-  body.open #pad, body.open #cell, body.open #foot { display: none !important; }
-  #pad { bottom: calc(var(--foot, 120px) + 6px); }
+  body.open #pad, body.open #cell, body.open #mini, body.open #foot { display: none !important; }
+  #pad { bottom: calc(var(--foot, 120px) + 12px); }
   #cell { left: 0; right: 0; bottom: var(--foot, 200px); width: auto; padding: 10px 16px; } #cell canvas { height: 130px; }
 }
 @media (prefers-reduced-motion: reduce) { #load { transition: none; } }

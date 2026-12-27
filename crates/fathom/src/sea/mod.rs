@@ -8,6 +8,7 @@ use crate::asm::{assemble, Program};
 pub const LIB: &str = include_str!("../../../../programs/lib/std.sea");
 pub const RUNTIME: &str = include_str!("../../../../programs/lib/runtime.s");
 pub const LIB_FILE: u32 = 1 << 24;
+pub const RUNTIME_FILE: u32 = 2 << 24;
 
 #[derive(Debug, Clone)]
 pub struct Error { pub pos: u32, pub msg: String }
@@ -23,7 +24,8 @@ pub fn compile(src: &str) -> Result<Compiled, Vec<Error>> {
     toks.extend(lex::lex(src, 0).map_err(one)?);
     let unit = parse::parse(toks)?;
     let (mut asm, debug) = gen::generate(unit).map_err(one)?;
-    asm.push_str(".loc 0\n");
+    asm.insert_str(0, &format!(".loc {RUNTIME_FILE}\n")); // start-up code and helpers have no Sea line
+    asm.push_str(&format!(".loc {RUNTIME_FILE}\n"));
     asm.push_str(RUNTIME);
     let program = assemble(&asm).map_err(|d| d.into_iter().map(|d| {
         // An assembler complaint about generated code still points at the Sea line it came from.

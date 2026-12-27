@@ -2,7 +2,7 @@
 import { ABI } from './machine.js';
 export const LESSONS = [
   { title: 'A game is a grid of numbers', depth: 0, about: 'Pixels, frames and buttons', steps: [
-    { do: a => a.scene('trench'), text: ['This is a real game on a computer that exists only in this page. Press Enter to start, steer with the arrow keys and fire with Space.', 'The screen is 320 pixels wide and 240 tall. Each pixel is one number from 0 to 255 in memory, and the number picks a colour from a list.'] },
+    { do: a => a.scene('trench'), text: ['This is a real game on a computer that exists only in this page. Press Space to start, steer with the arrow keys and press Space again to fire. On a phone, use the buttons on the screen.', 'The screen is 320 pixels wide and 240 tall. Each pixel is one number from 0 to 255 in memory, and the number picks a colour from a list.'] },
     { do: a => { a.pause(); a.go(0.45); }, text: ['The clock is stopped now, and you are close enough to see single pixels, each with a red, a green and a blue lamp.', 'Press Step a few times. At this depth each step is one frame. Moving things are only pixels being given new numbers, about 60 times a second.'] },
     { do: a => a.go(0), text: ['Click any pixel on the screen. The machine remembers which instruction wrote every pixel, so it can tell you the line of the program that drew it.'], ask: { q: 'How many bytes does one full picture need?', options: ['240', '76,800', '320'], right: 1, why: '320 times 240 pixels at one byte each is 76,800 bytes.' } }] },
   { title: 'A program is a list of steps', depth: 1, about: 'Lines, functions and hot spots', steps: [

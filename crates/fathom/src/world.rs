@@ -40,6 +40,8 @@ pub struct World {
     pub fb: Vec<u32>,
     pub pal: Vec<u32>,
     /// Who last wrote each word of video memory: instruction address / 4, and its caller's / 4 in the top half.
+    /// The last instruction of the reader's own code that ran, so library work can be traced to its caller.
+    pub user_pc: u32,
     pub writer: Vec<u32>,
     pub irdata: u32,
     pub drdata: u32,
@@ -66,7 +68,7 @@ pub fn lanes(strb: u8) -> u32 {
 impl World {
     pub fn new() -> Self {
         World {
-            ram: vec![0; RAM_WORDS], fb: vec![0; 2 * PAGE_WORDS], pal: vec![0; 256], writer: vec![0; 2 * PAGE_WORDS],
+            ram: vec![0; RAM_WORDS], fb: vec![0; 2 * PAGE_WORDS], pal: vec![0; 256], user_pc: 0, writer: vec![0; 2 * PAGE_WORDS],
             irdata: 0, drdata: 0, buttons: 0, keys: vec![], next_key: 0, vcount: 0, cycle: 0, shown_page: false,
             console: vec![], exit: None, retired: 0, rst: true, stim: false, tohost: None,
         }

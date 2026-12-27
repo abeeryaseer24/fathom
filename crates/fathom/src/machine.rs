@@ -24,6 +24,8 @@ pub struct Machine {
     pub last: Outputs,
     buttons_log: Vec<(u64, u16)>,
     pub hit: bool,
+    /// Line number in the reader's own code for each instruction word, 0 for everything else.
+    pub lines: Vec<u32>,
 }
 
 const SNAP_EVERY: u64 = 1 << 19;
@@ -34,7 +36,7 @@ impl Machine {
         let mut world = World::new();
         world.load(image);
         let mut m = Machine { world, core: Core::new(), gates: None, net: None, dc: DecodeCache::new(), snaps: vec![], breaks: BTreeSet::new(),
-            watch: None, checked: 0, mismatch: None, heat: vec![0; crate::world::RAM_WORDS], last: Outputs::default(), buttons_log: vec![], hit: false };
+            watch: None, checked: 0, mismatch: None, heat: vec![0; crate::world::RAM_WORDS], last: Outputs::default(), buttons_log: vec![], hit: false, lines: vec![] };
         m.snap();
         m
     }
@@ -66,8 +68,9 @@ impl Machine {
     pub fn cycle(&mut self) {
         if self.world.cycle % SNAP_EVERY == 0 && self.snaps.last().map_or(true, |s| s.world.cycle < self.world.cycle) { self.snap(); }
         let i = self.world.inputs();
-        // Who is storing: the instruction, and the return address of the function it is in.
-        let ex_pc = (self.core.ex_pc >> 2 & 0xffff) | (self.core.x[1] >> 2) << 16;
+        if self.core.ex_valid != 0 && self.line_at(self.core.ex_pc) != 0 { self.world.user_pc = self.core.ex_pc; }
+        // Who is storing: the instruction, and the last instruction of the reader's own code.
+        let ex_pc = (self.core.ex_pc >> 2 & 0xffff) | (self.world.user_pc >> 2) << 16;
         if let (Some(g), Some(n)) = (&mut self.gates, &self.net) {
             g.settle(n, &i);
             let o = g.outputs(n);
@@ -140,6 +143,40 @@ impl Machine {
         self.buttons_log = log;
         self.buttons_log.truncate(at);
         self.set_buttons(buttons);
+    }
+
+    #[inline]
+    pub fn line_at(&self, pc: u32) -> u32 { self.lines.get((pc >> 2) as usize).copied().unwrap_or(0) }
+    fn line_now(&self) -> u32 { if self.core.ex_valid != 0 { self.line_at(self.core.ex_pc) } else { 0 } }
+
+    /// Run until another line of the reader's own code reaches Execute. Library calls run straight through.
+    pub fn step_line(&mut self) {
+        let (line, pc) = (self.line_now(), self.core.ex_pc);
+        for _ in 0..4_000_000 {
+            if self.world.exit.is_some() { return; }
+            self.cycle();
+            let l = self.line_now();
+            if l != 0 && (l != line || self.core.ex_pc == pc) { return; }
+        }
+    }
+
+    /// Go back to where the previous line of the reader's own code started.
+    pub fn back_line(&mut self) {
+        let here = self.world.cycle;
+        let mut span = 2_000;
+        loop {
+            let from = here.saturating_sub(span);
+            self.seek(from);
+            let (mut line, mut best) = (if from == 0 { u32::MAX } else { 0 }, None);
+            while self.world.cycle + 1 < here {
+                self.cycle();
+                let l = self.line_now();
+                if l != 0 && l != line { if line != 0 { best = Some(self.world.cycle); } line = l; }
+            }
+            if let Some(c) = best { return self.seek(c); }
+            if from == 0 { return self.seek(0); }
+            span *= 10;
+        }
     }
 
     pub fn back_instruction(&mut self) {

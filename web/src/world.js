@@ -49,7 +49,7 @@ export class World {
   boxes(k, max, o) { const b = new Boxes(max, o); this.g[k].add(b.mesh); return b; }
 
   // ---------------------------------------------------------------- camera
-  size(i) { return [[372, 366], [48, 27], [32.5, 16], [this.M.chip.width + 9, this.M.chip.height + 33], [9, 6.6], [1.9, 1.42]][i]; }
+  size(i) { const slim = this.aspect < 0.85; return slim && i < 4 ? [[344, 330], [25, 25], [31, 16], [this.M.chip.width + 3, this.M.chip.height + 33]][i] : [[372, 366], [48, 27], [32.5, 16], [this.M.chip.width + 9, this.M.chip.height + 33], [7, 6.6], [1.35, 1.42]][i]; }
   height(i) { const [w, h] = this.size(i); return Math.max(h, w / this.aspect); }
   resize() {
     const w = innerWidth, h = innerHeight;
@@ -112,6 +112,7 @@ export class World {
     this.want[i][0] -= dx * u; this.want[i][1] += dy * u / Math.cos(TILT[i]);
     this.pan[i] = [...this.want[i]];
     this.touched = performance.now();
+    if (i === 1) this.side = Math.min(30, Math.max(0, (this.side || 0) - dx * u));
     if (i === 3) { this.want[3][0] = Math.min(this.M.chip.width, Math.max(0, this.want[3][0])); this.want[3][1] = Math.min(8, Math.max(-this.M.chip.height, this.want[3][1])); }
     if (i >= 4) { const c = this.nearest(this.want[i][0], this.want[i][1]); if (c) this.focusCell = c; this.want[9 - i] = [...this.want[i]]; this.pan[9 - i] = [...this.want[i]]; }
   }
@@ -373,7 +374,7 @@ export class World {
     this.sway[0] += (this.mouse[0] - this.sway[0]) * k * 0.6; this.sway[1] += (this.mouse[1] - this.sway[1]) * k * 0.6;
     this.roll += (0 - this.roll) * q;
     if (now - (this.touched || -1e9) > 5000) this.want[1][1] = -this.focusLine.line;
-    this.want[1][0] = Math.min(24, this.height(1) * this.aspect / 2 - 6.4);
+    this.want[1][0] = Math.min(24, this.height(1) * this.aspect / 2 - (this.aspect < 0.85 ? 1.6 : 6.4)) + (this.side || 0);
     this.want[2][0] = 11.4;
     this.place();
     const [a0, a1, a2, a3] = this.alpha;
@@ -384,7 +385,7 @@ export class World {
     this.r.render(this.scene, this.cam);
   }
   drawChip(a3) {
-    const v = this.view[3], H = v.H, lid = smooth(34, 62, H) * a3, inside = smooth(3.4, 2.1, H);
+    const v = this.view[3], H = v.H, lid = smooth(34, 62, H) * a3, inside = smooth(4.5, 4.8, this.d);
     for (const m of [this.cellBoxes, this.bus, this.wires, this.trans, this.charge]) m.mat.uniforms.alpha.value = a3;
     this.cellBoxes.mat.uniforms.alpha.value = a3 * (1 - inside); this.cellBoxes.mesh.visible = lid < 0.98 && inside < 0.99;
     this.cellBoxes.mat.uniforms.faceMix.value = smooth(26, 13, H);
@@ -397,8 +398,8 @@ export class World {
     this.trans.mesh.visible = this.charge.mesh.visible = this.cellText.mesh.visible = inside > 0.01;
     if (inside > 0.01) {
       if (key !== this.transKey || this.fresh) { this.transKey = key; this.movers = buildTransistors(this, v); this.fresh = false; }
-      shared.explode.value = smooth(1.9, 0.9, H) * 0.06;
-      this.trans.mat.uniforms.alpha.value = inside * a3; this.cellText.mat.uniforms.alpha.value = inside * a3 * smooth(2.6, 1.7, H);
+      shared.explode.value = smooth(4.7, 5.1, this.d) * 0.06;
+      this.trans.mat.uniforms.alpha.value = inside * a3; this.cellText.mat.uniforms.alpha.value = inside * a3;
       animateCharge(this.charge, this.movers, shared.phase.value, shared.explode.value);
     }
   }

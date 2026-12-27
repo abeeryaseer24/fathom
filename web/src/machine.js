@@ -28,6 +28,7 @@ export async function loadMachine() {
       Object.assign(M, { program, source: source.split('\n'), name, kind });
       M.lineAt = new Map(program.lines);
       M.funcs = program.symbols.filter(s => s[1] < program.text && !/^(\.|\d|fb_|fw_|udm_)/.test(s[0]));
+      for (const [a, p] of program.lines) if (p >>> 24 === 0 && !M.inHelper(a) && a < program.text) x.set_line(a, p);
       M.refresh();
     },
     refresh() { M.s.set(new Uint32Array(mem(), x.state(), N + 16)); return M.s; },
@@ -45,12 +46,12 @@ export async function loadMachine() {
     cellNodes(i) { const n = x.cell_nodes(i); const b = new Uint8Array(mem(), x.out_ptr(), 3 * n).slice(); return { before: b.subarray(0, n), after: b.subarray(n, 2 * n), low: b.subarray(2 * n) }; },
     cellWaves(i, samples) { const n = x.cell_waves(i, samples); return { nodes: n, v: new Float32Array(mem(), x.floats(), n * samples).slice() }; },
     /// Source position for an address: { file, line } with file 0 = your program, 1 = the library.
-    pos(a) { const p = M.lineAt?.get(a); if (!p) return null; const file = p >>> 24, line = p & 0xffffff; return M.kind === 0 && file === 0 && line > M.source.length ? null : { file, line }; },
+    pos(a) { const p = M.lineAt?.get(a); if (!p || p >>> 24 === 2) return null; const file = p >>> 24, line = p & 0xffffff; return M.kind === 0 && file === 0 && line > M.source.length ? null : { file, line }; },
     /// Prefer the line of the reader's own program over library or assembly helpers.
-    owner(pc, ra) { const a = M.inHelper(pc) ? null : M.pos(pc), b = M.pos(ra - 4); return a && a.file === 0 ? a : b && !M.inHelper(ra - 4) && b.file === 0 ? b : a || (M.inHelper(ra - 4) ? null : b); },
+    owner(pc, user) { const a = M.inHelper(pc) ? null : M.pos(pc); return a?.file === 0 ? a : (user && M.pos(user)) || a; },
     inHelper(a) { return M.kind === 0 && M.helperStart !== undefined && a >= M.helperStart; },
     func(a) { let r = null; for (const f of M.funcs) if (f[1] <= a) r = f[0]; else break; return r; },
-    writer(px, py) { const v = x.pixel_writer(px, py) >>> 0; return { pc: (v & 0xffff) << 2, ra: (v >>> 16) << 2 }; },
+    writer(px, py) { const v = x.pixel_writer(px, py) >>> 0; return { pc: (v & 0xffff) << 2, user: (v >>> 16) << 2 }; },
   };
   // cells, as the netlist file lists them
   const u = new Uint16Array(chipBin), nc = u[2] + u[3];
